@@ -137,6 +137,26 @@ describe('fn:mergeWorkHooks', () => {
     expect(repeated).toEqual(first);
   });
 
+  it('should keep a foreign group it cannot read as a handler list untouched beside the owned handler, also on a repeat merge', () => {
+    const unreadable = ['opaque', { matcher: 'Bash' }, { hooks: 'not-a-list' }];
+    const first = mergeWorkHooks({ Stop: unreadable }, CLAUDE);
+    const repeated = mergeWorkHooks(first, CLAUDE);
+
+    expect(repeated).toEqual(first);
+    expect(first.Stop).toEqual([
+      ...unreadable,
+      {
+        hooks: [
+          {
+            type: 'command',
+            command: workHookCommands(CLAUDE).Stop,
+            timeout: 30,
+          },
+        ],
+      },
+    ]);
+  });
+
   it('should give an owned handler installed with an older timeout the current timeout of its event in place', () => {
     const command = workHookCommands(CLAUDE).Stop;
     const stale = {
