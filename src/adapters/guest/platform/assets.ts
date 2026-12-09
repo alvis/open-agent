@@ -90,7 +90,7 @@ export function guestAsset(
     path,
     mode,
     installAs: `${GUEST_ROOT}/${path}`,
-    ...(variables ? { variables } : {}),
+    ...(variables && { variables }),
   };
 }
 
@@ -130,9 +130,10 @@ export async function readAsset(
   const url = assetUrl(asset);
   const added = Object.entries(asset.variables ?? {});
   const invalid = added.filter(
-    ([name]) => !/^OA_[0-9A-Z_]+$/.test(name) || name in LAYOUT_VARIABLES,
+    ([name]) =>
+      !/^OA_[0-9A-Z_]+$/.test(name) || Object.hasOwn(LAYOUT_VARIABLES, name),
   );
-  if (invalid.length) {
+  if (invalid.length > 0) {
     throw new Error(
       `Guest asset ${asset.path} adds invalid header variables: ${invalid.map(([name]) => name).join(', ')}`,
     );

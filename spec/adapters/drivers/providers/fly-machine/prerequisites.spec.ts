@@ -10,8 +10,8 @@ import { tokenScopeProblem } from '#adapters/drivers/providers/fly-machine/token
 import type { ProviderPreflightParams } from '#domain/prerequisites';
 
 const NOW = new Date('2026-10-14T00:00:00Z');
-const FUTURE = Math.floor(NOW.getTime() / 1_000) + 3_600;
-const PAST = Math.floor(NOW.getTime() / 1_000) - 3_600;
+const FUTURE = Math.floor(NOW.getTime() / 1000) + 3600;
+const PAST = Math.floor(NOW.getTime() / 1000) - 3600;
 const PERMISSION_LOCATION = 'https://api.fly.io/v1';
 const DISCHARGE_LOCATION = 'https://api.fly.io/aaa/v1';
 const SPRITES_API_KEY = 'alvis-tang/1234/0123abcd/4567cdef';

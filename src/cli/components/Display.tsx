@@ -24,7 +24,7 @@ const FIXED_TABLE_WIDTH =
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_INTERVAL_MS = 100;
 const MILLISECONDS_PER_SECOND = 1000;
-const SINGLE_WIDTH_TEXT = /^[\u0020-\u007e]*$/u;
+const SINGLE_WIDTH_TEXT = /^[\u{20}-\u{7E}]*$/u;
 
 /**
  * reflects stages actually reported by the workflow
@@ -164,14 +164,20 @@ export function MachineTable({
         (machine.setup?.length ?? 0) < SETUP_WIDTH &&
         (machine.organization?.length ?? 0) < ORGANIZATION_WIDTH,
     );
+  // a machine without an id or name is keyed by its position
+  const rows = machines.map((machine, position) => ({
+    machine,
+    position,
+    key: machine.id ?? machine.name ?? String(position),
+  }));
   if (!fitsWideTable) {
     return (
       <Box flexDirection="column">
-        {machines.map((machine, index) => (
+        {rows.map(({ machine, position, key }) => (
           <KeyValuePanel
             entries={Object.entries(machine)}
-            key={machine.id ?? machine.name ?? String(index)}
-            title={`Workstation ${machine.name ?? machine.id ?? String(index + 1)}`}
+            key={key}
+            title={`Workstation ${machine.name ?? machine.id ?? String(position + 1)}`}
           />
         ))}
       </Box>
@@ -189,8 +195,8 @@ export function MachineTable({
         {tableCell('ORGANIZATION', ORGANIZATION_WIDTH)}
         AGENT URL
       </Text>
-      {machines.map((machine, index) => (
-        <Text key={machine.id ?? machine.name ?? String(index)}>
+      {rows.map(({ machine, key }) => (
+        <Text key={key}>
           {tableCell(machine.name, NAME_WIDTH)}
           {tableCell(machine.id, ID_WIDTH)}
           {tableCell(machine.state, STATE_WIDTH)}

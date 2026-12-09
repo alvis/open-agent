@@ -56,11 +56,11 @@ export function resolveProcessExecutionOptions(
 ): { options: CommandOptions; promptBlocker?: string } {
   const mode = resolveInteractionMode(options, {
     env: modeEnv,
-    stdinIsTTY: stdin.isTTY === true,
-    stdoutIsTTY: stdout.isTTY === true,
-    stderrIsTTY: stderr.isTTY === true,
+    stdinIsTTY: isTerminal(stdin),
+    stdoutIsTTY: isTerminal(stdout),
+    stderrIsTTY: isTerminal(stderr),
     rawInputAvailable:
-      stdin.isTTY === true && typeof stdin.setRawMode === 'function',
+      isTerminal(stdin) && typeof stdin.setRawMode === 'function',
   });
 
   return {
@@ -95,4 +95,14 @@ function terminalBlocker(facts: TerminalFacts): string | undefined {
   ];
 
   return requirements.find(([present]) => !present)?.[1];
+}
+
+/**
+ * tells whether a process stream is a terminal
+ * @param stream a process stream, whose isTTY Node types as boolean but leaves undefined off a terminal
+ * @param stream.isTTY true only on a terminal
+ * @returns true only when the stream is a terminal
+ */
+function isTerminal(stream: { isTTY?: boolean }): boolean {
+  return stream.isTTY === true;
 }

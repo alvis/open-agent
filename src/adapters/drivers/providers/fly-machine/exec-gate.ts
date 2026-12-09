@@ -27,7 +27,7 @@ export async function withExecGate<T>(
   path: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  const app = EXEC_PATH.exec(path.split('?')[0]!)?.[1];
+  const app = EXEC_PATH.exec(path.split('?', 1)[0]!)?.[1];
   if (app === undefined) {
     return run();
   }

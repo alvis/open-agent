@@ -262,7 +262,7 @@ function createSprite() {
  * @param options optional pairing and disclosure controls
  * @returns complete create context consumed by the real helper
  */
-function createContext(
+function buildCreateContext(
   sprite: Sprite,
   options: CommandOptions = {},
 ): CreateContext {
@@ -334,7 +334,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(sprite),
       guest: guestOf(sprite),
       observed,
-      context: createContext(sprite, { withPairCode: true }),
+      context: buildCreateContext(sprite, { withPairCode: true }),
     });
 
     expect(result).toMatchObject({
@@ -390,7 +390,7 @@ describe('fn:finalizeCreate READY boundary', () => {
         workstation: toRecord(sprite),
         guest: guestOf(sprite),
         observed,
-        context: createContext(sprite, { withPairCode: true }),
+        context: buildCreateContext(sprite, { withPairCode: true }),
       }),
     );
     await vi.waitFor(() => expect(exec).toHaveBeenCalledOnce());
@@ -443,7 +443,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(ordinary.sprite),
       guest: guestOf(ordinary.sprite),
       observed,
-      context: createContext(ordinary.sprite),
+      context: buildCreateContext(ordinary.sprite),
     });
     const ordinaryOutput = captureResult(ordinaryResult, { json: true });
     expect(ordinaryPair).not.toHaveBeenCalled();
@@ -467,7 +467,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(permitted.sprite),
       guest: guestOf(permitted.sprite),
       observed,
-      context: createContext(permitted.sprite, { withPairCode: true }),
+      context: buildCreateContext(permitted.sprite, { withPairCode: true }),
     });
     const permittedOutput = captureResult(permittedResult, {
       json: true,
@@ -491,7 +491,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(sprite),
       guest: guestOf(sprite),
       observed,
-      context: createContext(sprite),
+      context: buildCreateContext(sprite),
     });
     const output = captureResult(result, { json: true });
 
@@ -511,7 +511,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(sprite),
       guest: guestOf(sprite),
       observed,
-      context: createContext(sprite),
+      context: buildCreateContext(sprite),
     });
 
     expect(result).toMatchObject({
@@ -527,13 +527,15 @@ describe('fn:finalizeCreate READY boundary', () => {
 
   it('should explain empty pairing diagnostics without demoting READY', async () => {
     const { sprite, mutations } = createSprite();
-    vi.spyOn(sprite, 'execFile').mockRejectedValue(new Error(''));
+    vi.spyOn(sprite, 'execFile').mockRejectedValue(
+      Object.assign(new Error('no diagnostic'), { message: '' }),
+    );
 
     const result = await finalizeCreate(dependencies, {
       workstation: toRecord(sprite),
       guest: guestOf(sprite),
       observed,
-      context: createContext(sprite, { withPairCode: true }),
+      context: buildCreateContext(sprite, { withPairCode: true }),
     });
 
     expect({ result, mutations }).toMatchObject({
@@ -578,7 +580,7 @@ describe('fn:finalizeCreate READY boundary', () => {
         workstation: toRecord(sprite),
         guest: guestOf(sprite),
         observed,
-        context: createContext(sprite),
+        context: buildCreateContext(sprite),
         interaction,
       }),
     );
@@ -611,7 +613,7 @@ describe('fn:finalizeCreate READY boundary', () => {
         isExitNodeEnabled: true,
       },
     };
-    const base = createContext(sprite);
+    const base = buildCreateContext(sprite);
     const context = {
       ...base,
       effectiveExitNode: 'selected-node',
@@ -697,7 +699,7 @@ describe('fn:finalizeCreate READY boundary', () => {
       workstation: toRecord(sprite),
       guest: guestOf(sprite),
       observed: inspection,
-      context: createContext(sprite),
+      context: buildCreateContext(sprite),
     }).then(
       () => undefined,
       (error: unknown) => error,
@@ -747,8 +749,7 @@ describe('fn:finalizeCreate READY boundary', () => {
         .mockRejectedValue(new Error('unexpected native pairing'));
       if (prepare === 'url') {
         sprite.url = '';
-      }
-      if (prepare === 'public') {
+      } else if (prepare === 'public') {
         visibility.mockImplementation(async (settings) => {
           mutations.push(`visibility:${settings.auth}`);
           if (settings.auth === 'public') {
@@ -756,8 +757,7 @@ describe('fn:finalizeCreate READY boundary', () => {
           }
           sprite.urlSettings = settings;
         });
-      }
-      if (prepare === 'ready') {
+      } else {
         labels.mockImplementation(async (update) => {
           const ready = update.labels?.includes(SETUP_READY_LABEL) === true;
           mutations.push(ready ? 'labels:ready' : 'labels:incomplete');
@@ -769,7 +769,7 @@ describe('fn:finalizeCreate READY boundary', () => {
           return sprite;
         });
       }
-      const context = createContext(sprite);
+      const context = buildCreateContext(sprite);
       const failure: unknown = await finalizeCreate(dependencies, {
         workstation: toRecord(sprite),
         guest: guestOf(sprite),
@@ -851,8 +851,7 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
   ] as const)(
     'should report privacy=$privacy and label=$label independently',
     async ({ privacyFails, labelFails, privacy, label }) => {
-      const fixture = createSprite();
-      const { sprite, mutations, visibility, labels } = fixture;
+      const { sprite, mutations, visibility, labels } = createSprite();
       sprite.urlSettings = { auth: 'public' };
       visibility.mockImplementation(async (settings) => {
         mutations.push(`visibility:${settings.auth}`);
@@ -877,7 +876,7 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
 
       const result = await markCreateIncomplete(dependencies, {
         workstation: toRecord(sprite),
-        context: createContext(sprite),
+        context: buildCreateContext(sprite),
         error: primary,
       });
 
@@ -924,7 +923,7 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
     });
     const result = await markCreateIncomplete(dependencies, {
       workstation: toRecord(sprite),
-      context: createContext(sprite),
+      context: buildCreateContext(sprite),
       error: primary,
     });
 

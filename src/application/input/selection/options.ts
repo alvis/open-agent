@@ -237,9 +237,9 @@ async function resolveProxy(
     return explicit;
   }
   if (
-    !selected.harnesses.some(
+    selected.harnesses.every(
       (id) =>
-        isHarnessId(id) && dependencies.registry.harnesses[id].supportsProxy,
+        !(isHarnessId(id) && dependencies.registry.harnesses[id].supportsProxy),
     )
   ) {
     return false;
@@ -268,13 +268,13 @@ async function resolveIdleMinutes(
   if (supplied.idleTimeoutMinutes !== undefined) {
     return supplied.idleTimeoutMinutes;
   }
-  const keepsAwake = isDriverId(selected.provider, {
-    declarations: dependencies.registry,
-    kind: 'providers',
-  })
-    ? dependencies.registry.providers[selected.provider].capabilities
-        .keepAwakeMode !== 'none'
-    : false;
+  const keepsAwake =
+    isDriverId(selected.provider, {
+      declarations: dependencies.registry,
+      kind: 'providers',
+    }) &&
+    dependencies.registry.providers[selected.provider].capabilities
+      .keepAwakeMode !== 'none';
 
   return (
     (keepsAwake

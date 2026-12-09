@@ -39,9 +39,9 @@ export function toRecord(
     id: machine.id,
     name: app,
     organization,
-    ...(machine.createdAt ? { createdAt: machine.createdAt } : {}),
+    ...(machine.createdAt && { createdAt: machine.createdAt }),
     state: machine.state,
-    ...(machine.guest ? { machine: describeGuest(machine.guest) } : {}),
+    ...(machine.guest && { machine: describeGuest(machine.guest) }),
     url: appUrl(app),
     metadata: readMetadata(machine.metadata),
   };

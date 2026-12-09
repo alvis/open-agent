@@ -290,12 +290,12 @@ describe('mt:SpriteProvider.create', () => {
 
   it('should not infer absence before create settles and retains immutable identity after cancellation', async () => {
     let rejectCreate: ((reason: unknown) => void) | undefined;
-    boundary.createSprite.mockImplementationOnce(
-      async () =>
-        new Promise<Sprite>((_resolve, reject) => {
-          rejectCreate = reject;
-        }),
-    );
+    boundary.createSprite.mockImplementationOnce(async () => {
+      const { promise, reject } = Promise.withResolvers<Sprite>();
+      rejectCreate = reject;
+
+      return promise;
+    });
     boundary.getSprite.mockResolvedValueOnce(createProviderSprite());
     const lookupsBefore = boundary.getSprite.mock.calls.length;
     const controller = new AbortController();

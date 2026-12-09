@@ -174,7 +174,7 @@ describe('fn:saveLocalCredential', () => {
       const result = await saveLocalCredential('sprites', 'generated-secret', {
         consent: true,
         allowProtectedFileFallback: false,
-        ...(location ? { location } : {}),
+        ...(location && { location }),
       });
 
       expect(result).toEqual({ storage: 'keychain' });
@@ -260,7 +260,7 @@ describe('fn:saveLocalCredential', () => {
         saveLocalCredential('sprites', 'generated-secret', {
           consent: true,
           allowProtectedFileFallback: false,
-          ...(location ? { location } : {}),
+          ...(location && { location }),
         }),
       ).rejects.toEqual(
         expect.objectContaining({

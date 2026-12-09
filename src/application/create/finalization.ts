@@ -314,7 +314,7 @@ function assertCreateReadiness(
   if (mismatch) {
     failures.push(mismatch);
   }
-  if (failures.length) {
+  if (failures.length > 0) {
     throw new ReadinessFault({ ...readiness, ready: false });
   }
 }

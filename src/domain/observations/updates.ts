@@ -2,7 +2,7 @@ import { isRecord } from '#kernel/guards';
 
 /** what one updater run did to one tool */
 export interface UpdateToolOutcome {
-  /** tool name */
+  /** catalog identifier of the tool */
   name: string;
   /** manager that upgraded it, such as `brew` */
   manager: string;
@@ -57,17 +57,15 @@ export function parseUpdateStatus(text: string): UpdateStatus | undefined {
       typeof tool.name === 'string' &&
       typeof tool.manager === 'string' &&
       typeof tool.outcome === 'string'
-        ? [
-            {
-              name: tool.name,
-              manager: tool.manager,
-              required: tool.required === true,
-              outcome: tool.outcome,
-              ...stringField(tool, 'from'),
-              ...stringField(tool, 'to'),
-              ...stringField(tool, 'reason'),
-            },
-          ]
+        ? {
+            name: tool.name,
+            manager: tool.manager,
+            required: tool.required === true,
+            outcome: tool.outcome,
+            ...stringField(tool, 'from'),
+            ...stringField(tool, 'to'),
+            ...stringField(tool, 'reason'),
+          }
         : [],
     ),
   };

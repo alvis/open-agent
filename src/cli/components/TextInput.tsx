@@ -69,13 +69,15 @@ export function TextInput({
   onCancel,
 }: Readonly<TextInputProps>): React.JSX.Element {
   const [value, setValue] = useState(defaultValue);
-  const [cursor, setCursor] = useState(splitGraphemes(defaultValue).length);
+  const [cursor, setCursor] = useState(
+    () => splitGraphemes(defaultValue).length,
+  );
   const [error, setError] = useState('');
-  const state = useRef({ value, cursor });
-  state.current = { value, cursor };
+  const stateRef = useRef({ value, cursor });
+  stateRef.current = { value, cursor };
 
   const commit = (nextValue: string, nextCursor: number): void => {
-    state.current = { value: nextValue, cursor: nextCursor };
+    stateRef.current = { value: nextValue, cursor: nextCursor };
     setValue(nextValue);
     setCursor(nextCursor);
   };
@@ -85,7 +87,7 @@ export function TextInput({
       input,
       key,
       context: {
-        ...state.current,
+        ...stateRef.current,
         required,
         validate,
         commit,
@@ -149,19 +151,20 @@ function handleTextInput({
   }
   const characters = splitGraphemes(context.value);
   const edit = { ...context, characters };
-  if (handleMovement({ input, key, context: edit })) {
-    return;
-  }
-  if (handleDeletion({ input, key, context: edit })) {
+  if (
+    handleMovement({ input, key, context: edit }) ||
+    handleDeletion({ input, key, context: edit })
+  ) {
     return;
   }
   const text = input.replace(/[\r\n]/gu, '');
-  if (!key.ctrl && !key.meta && text.length > 0 && isPrintableInput(text)) {
-    const inserted = splitGraphemes(text);
-    characters.splice(context.cursor, 0, ...inserted);
-    context.commit(characters.join(''), context.cursor + inserted.length);
-    context.setError('');
+  if (key.ctrl || key.meta || text.length === 0 || !isPrintableInput(text)) {
+    return;
   }
+  const inserted = splitGraphemes(text);
+  characters.splice(context.cursor, 0, ...inserted);
+  context.commit(characters.join(''), context.cursor + inserted.length);
+  context.setError('');
 }
 
 /**
@@ -248,7 +251,7 @@ function handleDeletion({
   key,
   context,
 }: InputEventParams<CharacterEditContext>): boolean {
-  if (key.backspace || input === '\u007f') {
+  if (key.backspace || input === '\u{7F}') {
     if (context.cursor > 0) {
       context.characters.splice(context.cursor - 1, 1);
       context.commit(context.characters.join(''), context.cursor - 1);

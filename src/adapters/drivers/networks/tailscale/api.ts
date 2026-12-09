@@ -38,7 +38,7 @@ interface TailnetApiErrorParams {
 
 const API_BASE = 'https://api.tailscale.com/api/v2';
 const API_TIMEOUT_MS = 30_000;
-const ENROLLMENT_KEY_EXPIRY_SECONDS = 3_600;
+const ENROLLMENT_KEY_EXPIRY_SECONDS = 3600;
 const NO_CONTENT_STATUS = 204;
 const NOT_FOUND_STATUS = 404;
 const UNAUTHENTICATED_STATUS = 401;
@@ -94,7 +94,7 @@ export async function assertTailnetHostnameAvailable(
   const response = await resolveTailnet(apiKey, tailnet);
   const expected = name.toLowerCase().replace(/\.$/, '');
   const collision = response.devices.some((device) =>
-    [device.hostname, device.name, device.name.split('.')[0]].some(
+    [device.hostname, device.name, device.name.split('.', 1)[0]].some(
       (candidate) => candidate?.toLowerCase().replace(/\.$/, '') === expected,
     ),
   );
@@ -282,7 +282,7 @@ function matchesExitNodeSelector(
     device.id === selected ||
     device.nodeId === selected ||
     device.addresses?.includes(selected) === true ||
-    [device.hostname, device.name, device.name.split('.')[0]].some(
+    [device.hostname, device.name, device.name.split('.', 1)[0]].some(
       (name) => name?.toLowerCase().replace(/\.$/, '') === normalized,
     )
   );

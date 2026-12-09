@@ -30,7 +30,7 @@ const READ_PROGRAM = [
 ].join('\n');
 
 /** how a single quote is written inside a single-quoted shell word */
-const QUOTED_QUOTE = `'\\''`;
+const QUOTED_QUOTE = String.raw`'\''`;
 
 /** the exit status of the read program for a startup file that is a link */
 const LINKED_STATUS = 3;
@@ -59,7 +59,7 @@ export async function configureShellEnv(
       path: `${home}/${SHELL_ENV_FILE}`,
       contents,
     });
-    if (Object.keys(environment).length) {
+    if (Object.keys(environment).length > 0) {
       for (const name of STARTUP_FILES) {
         await hookStartupFile(guest, `${home}/${name}`, owner);
       }
@@ -76,7 +76,7 @@ export async function configureShellEnv(
  */
 function renderShellEnv(environment: Record<string, string>): string {
   const exports = Object.entries(environment).map(([name, value]) => {
-    const quoted = value.replaceAll("'", QUOTED_QUOTE);
+    const quoted = value.replaceAll("'", () => QUOTED_QUOTE);
     rememberSecret(quoted);
 
     return `export ${name}='${quoted}'`;

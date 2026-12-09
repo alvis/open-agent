@@ -170,7 +170,7 @@ async function runNativeFileCommand(
       path,
     ],
     {
-      ...(contents === undefined ? {} : contentsInput(contents)),
+      ...(contents !== undefined && contentsInput(contents)),
       step: 'native home file update',
     },
   );

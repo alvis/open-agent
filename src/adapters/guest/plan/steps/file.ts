@@ -39,9 +39,9 @@ interface FileStepParams {
   component: string;
   /** absolute guest path written */
   path: string;
-  /** the file's contents */
+  /** text written to the path, replacing any earlier text */
   contents: string;
-  /** the file's mode */
+  /** permission bits the written path gets, such as `0o644` */
   mode: number;
   /** ids of steps the file step needs */
   needs?: readonly string[];

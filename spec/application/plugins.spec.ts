@@ -183,7 +183,7 @@ describe('fn:validateMarketplaceSources', () => {
         harness,
         compatibility: 'supported',
         marketplaceName: 'market',
-        ...(source === 'owner/populated' ? { pluginNames: ['selected'] } : {}),
+        ...(source === 'owner/populated' && { pluginNames: ['selected'] }),
         reason: 'Compatible manifest',
       }),
     ),

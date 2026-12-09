@@ -82,10 +82,12 @@ export async function execute({
     onForce: () => {
       operation.close();
       void session?.dispose().catch(() => undefined);
-      if (!state.emitted) {
-        state.emitted = true;
-        emitResult(forcedCancellation({ request, operation }), request.options);
+      if (state.emitted) {
+        return;
       }
+
+      state.emitted = true;
+      emitResult(forcedCancellation({ request, operation }), request.options);
     },
   });
   const operation = createExecutionOperation({

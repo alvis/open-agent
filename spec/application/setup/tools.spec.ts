@@ -291,7 +291,9 @@ describe('fn:setupTools --update', () => {
     const stages: StageEvent[] = [];
     const operation = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => stages.push(event),
+      onStage: (event) => {
+        stages.push(event);
+      },
     });
 
     await expect(

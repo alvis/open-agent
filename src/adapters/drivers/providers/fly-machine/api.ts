@@ -42,7 +42,7 @@ export interface FlyMachineTarget {
 
 /** where and how large a new volume is */
 interface FlyVolumeRequest {
-  /** volume name */
+  /** label Fly lists the volume under; the machine mounts it by its id */
   name: string;
   /** region code */
   region: string;
@@ -52,7 +52,7 @@ interface FlyVolumeRequest {
 
 /** where a new machine runs and what it runs */
 interface FlyMachineRequest {
-  /** machine name */
+  /** name shown for the machine within its app */
   name: string;
   /** region code */
   region: string;
@@ -63,7 +63,7 @@ interface FlyMachineRequest {
 const API_TIMEOUT_MS = 30_000;
 /** longest the API holds a request open while a resized machine restarts */
 const UPDATE_WAIT_SECONDS = 60;
-const MILLISECONDS_PER_SECOND = 1_000;
+const MILLISECONDS_PER_SECOND = 1000;
 /** how the API words a refused app name that another organization already holds */
 const NAME_TAKEN = /taken/iu;
 /** the token prefix the Machines API expects; organization tokens carry it already */

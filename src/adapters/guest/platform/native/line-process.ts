@@ -16,7 +16,7 @@ interface LineProcessLimits {
 }
 
 /** how long a closing program may take before it is killed */
-const SHUTDOWN_MS = 2_000;
+const SHUTDOWN_MS = 2000;
 
 /**
  * a native program run once as the agent on the guest, spoken to one JSON

@@ -44,7 +44,7 @@ export function createActivityController({
   const activities: ProgressActivity[] = [];
 
   return {
-    current: () => activities[activities.length - 1],
+    current: () => activities.at(-1),
     publish: (update) => {
       if (options.quiet || !active()) {
         return;

@@ -38,14 +38,7 @@ function deferred<T>(): {
   resolve: (value: T) => void;
   reject: (reason: unknown) => void;
 } {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((onResolve, onReject) => {
-    resolve = onResolve;
-    reject = onReject;
-  });
-
-  return { promise, resolve, reject };
+  return Promise.withResolvers<T>();
 }
 
 describe('invocation-scoped operations', () => {
@@ -106,11 +99,15 @@ describe('invocation-scoped operations', () => {
     const secondEvents: StageEvent[] = [];
     const first = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => firstEvents.push(event),
+      onStage: (event) => {
+        firstEvents.push(event);
+      },
     });
     const second = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => secondEvents.push(event),
+      onStage: (event) => {
+        secondEvents.push(event);
+      },
     });
     const firstClient = new SpritesClient('sdk-only-stage-first');
     const secondClient = new SpritesClient('sdk-only-stage-second');
@@ -175,7 +172,9 @@ describe('invocation-scoped operations', () => {
     const events: StageEvent[] = [];
     const context = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => events.push(event),
+      onStage: (event) => {
+        events.push(event);
+      },
     });
     const gate = deferred<void>();
     const client = new SpritesClient('sdk-only-late-stage');
@@ -214,7 +213,9 @@ describe('invocation-scoped operations', () => {
     const events: StageEvent[] = [];
     const context = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => events.push(event),
+      onStage: (event) => {
+        events.push(event);
+      },
     });
     const result = { accepted: false };
 
@@ -235,7 +236,9 @@ describe('invocation-scoped operations', () => {
     const events: StageEvent[] = [];
     const context = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => events.push(event),
+      onStage: (event) => {
+        events.push(event);
+      },
     });
     const failure = new Error('provider failed');
 

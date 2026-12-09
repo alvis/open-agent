@@ -60,7 +60,9 @@ describe('cl:SpriteGuestProcess', () => {
     const { command, received, open } = fakeCommand();
     const errors: unknown[] = [];
     const guest = new SpriteGuestProcess(command);
-    guest.on('error', (error) => errors.push(error));
+    guest.on('error', (error) => {
+      errors.push(error);
+    });
 
     guest.stdin.write('early\n');
     await new Promise((resolve) => setImmediate(resolve));

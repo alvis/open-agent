@@ -82,16 +82,18 @@ export async function isNetworkEnrolled(
 ): Promise<boolean> {
   const { guest, environment, target } = params;
 
-  return environment !== undefined && target.isTargeted
-    ? Boolean(
-        (
-          await networkDriver(
-            dependencies.registry,
-            target.profile.network,
-          ).status(guest)
-        ).deviceId,
-      )
-    : false;
+  return (
+    environment !== undefined &&
+    target.isTargeted &&
+    Boolean(
+      (
+        await networkDriver(
+          dependencies.registry,
+          target.profile.network,
+        ).status(guest)
+      ).deviceId,
+    )
+  );
 }
 
 /**

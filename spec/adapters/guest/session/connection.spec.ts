@@ -46,7 +46,7 @@ const WORKSTATION = {
 
 const COMMAND = {
   argv: ['true'],
-  timeoutMs: 1_000,
+  timeoutMs: 1000,
 } satisfies SessionCommand;
 
 const RESULT = { exitCode: 0, stdout: '[]', stderr: '' };

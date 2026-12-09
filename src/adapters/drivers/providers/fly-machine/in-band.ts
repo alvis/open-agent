@@ -26,7 +26,7 @@ interface MarkerLine {
  */
 const STATUS_SCRIPT =
   'marker=$1; shift; "$@"; status=$?; ' +
-  'printf \'%s%d\\n\' "$marker" "$status" >&2; exit "$status"';
+  String.raw`printf '%s%d\n' "$marker" "$status" >&2; exit "$status"`;
 /** $0 of the wrapper, shown by the guest in its own diagnostics */
 const WRAPPER_NAME = 'open-agent-guest';
 const MARKER_PREFIX = '@@open-agent-status:';
@@ -280,7 +280,7 @@ function sessionFault(what: string, transport: string): ProviderFault {
  * @returns the status, or undefined when absent or above 255
  */
 function exitStatus(digits: string): number | undefined {
-  const status = digits === '' ? Number.NaN : Number(digits);
+  const status = digits === '' ? NaN : Number(digits);
 
   return status <= MAX_STATUS ? status : undefined;
 }

@@ -48,11 +48,10 @@ export async function inspectT3Environment(
     return { ok: false, reason: 'environment-endpoint-unreachable' };
   }
   const separator = result.stdout.lastIndexOf('\n');
-  if (Number(result.stdout.slice(separator + 1).trim()) !== HTTP_OK) {
-    return { ok: false, reason: 'environment-endpoint-status' };
-  }
 
-  return parseEnvironment(result.stdout.slice(0, Math.max(separator, 0)));
+  return Number(result.stdout.slice(separator + 1).trim()) !== HTTP_OK
+    ? { ok: false, reason: 'environment-endpoint-status' }
+    : parseEnvironment(result.stdout.slice(0, Math.max(separator, 0)));
 }
 
 /**
@@ -78,11 +77,10 @@ function parseEnvironment(body: string): T3Environment {
   return {
     ok: true,
     serverVersion: value.serverVersion,
-    ...(typeof value.label === 'string' && value.label !== ''
-      ? { label: value.label }
-      : {}),
-    ...(typeof value.orchestrationProtocolVersion === 'number'
-      ? { orchestrationProtocolVersion: value.orchestrationProtocolVersion }
-      : {}),
+    ...(typeof value.label === 'string' &&
+      value.label !== '' && { label: value.label }),
+    ...(typeof value.orchestrationProtocolVersion === 'number' && {
+      orchestrationProtocolVersion: value.orchestrationProtocolVersion,
+    }),
   };
 }

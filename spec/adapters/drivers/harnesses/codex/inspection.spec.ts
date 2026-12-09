@@ -51,8 +51,7 @@ function skillProcess(
     }
     if (frame.method === 'initialize') {
       stdout.write(`${JSON.stringify({ id: frame.id, result: {} })}\n`);
-    }
-    if (frame.method === 'skills/list') {
+    } else if (frame.method === 'skills/list') {
       stdout.write(
         `${JSON.stringify(
           skillReply instanceof Error

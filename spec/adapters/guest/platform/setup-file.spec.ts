@@ -39,8 +39,12 @@ const runLocally: GuestExecute = async (file, args = [], options) =>
     const child = spawn(program, rest);
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout.push(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr.push(chunk);
+    });
     child.on('error', reject);
     child.on('close', (code) =>
       resolve({

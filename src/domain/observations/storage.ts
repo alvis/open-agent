@@ -119,7 +119,7 @@ const ATTEMPT_FIELDS: ReadonlySet<string> = new Set([
   'detail',
   'sizeGb',
 ]);
-const ATTEMPT_OUTCOMES: readonly unknown[] = ['grown', 'failed'];
+const ATTEMPT_OUTCOMES: ReadonlySet<unknown> = new Set(['grown', 'failed']);
 
 /** the storage watcher's state, `storage.json` in the governor's run directory */
 interface StorageWatcherState {
@@ -157,8 +157,8 @@ export function parseStorageProbe(output: StorageProbeOutput): StorageReport {
         ? Math.ceil((usedKb * PERCENT) / (usedKb + availableKb))
         : PERCENT,
     policy,
-    ...(lastSizeGb === undefined ? {} : { provisionedGb: lastSizeGb }),
-    ...(lastAttempt ? { lastGrowth: growthAttempt(lastAttempt) } : {}),
+    ...(lastSizeGb !== undefined && { provisionedGb: lastSizeGb }),
+    ...(lastAttempt && { lastGrowth: growthAttempt(lastAttempt) }),
   };
 }
 
@@ -211,7 +211,7 @@ export function storageWarnings(report: StorageReport): string[] {
  * @throws {Error} when the output holds no data line or a size of zero
  */
 function parseMeasure(measure: string): [number, number, number] {
-  const fields = (measure.split('\n')[1] ?? '').trim().split(/\s+/u);
+  const fields = (measure.split('\n', 2)[1] ?? '').trim().split(/\s+/u);
   const capacity = fields.findIndex(
     (field, index) =>
       index > KB_FIELD_COUNT &&
@@ -287,7 +287,7 @@ function isAttempt(
     isRecord(value) &&
     Object.keys(value).every((key) => ATTEMPT_FIELDS.has(key)) &&
     isRecordedInstant(value.at) &&
-    ATTEMPT_OUTCOMES.includes(value.outcome) &&
+    ATTEMPT_OUTCOMES.has(value.outcome) &&
     // only a failed attempt may lack a target, when the size query failed
     (value.targetGb === undefined
       ? value.outcome === 'failed'

@@ -23,7 +23,7 @@ const NARROWING_CAVEATS = new Set([
   'FromMachine',
   'Commands',
 ]);
-const MILLISECONDS_PER_SECOND = 1_000;
+const MILLISECONDS_PER_SECOND = 1000;
 
 /**
  * tells, from the offline decoding of `fly tokens debug`, why a token cannot
@@ -101,7 +101,7 @@ function parseMacaroons(printed: string): Macaroon[] | undefined {
     }
     const caveats = entry.caveats.flatMap((caveat: unknown) =>
       isRecord(caveat) && typeof caveat.type === 'string'
-        ? [{ type: caveat.type, body: caveat.body }]
+        ? { type: caveat.type, body: caveat.body }
         : [],
     );
 

@@ -64,7 +64,7 @@ export async function chooseUpgrade(
   );
 
   return {
-    ...(tools.length < recorded.length ? { tools } : {}),
+    ...(tools.length < recorded.length && { tools }),
     restart: mode !== 'none',
     force: mode === 'force',
   };

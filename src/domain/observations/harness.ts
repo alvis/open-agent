@@ -15,7 +15,7 @@ export interface HarnessCommandEvidence {
 export interface HarnessSkill {
   /** plugin that provides the skill */
   pluginId: string;
-  /** skill name */
+  /** identifier the harness lists the skill under */
   name: string;
   /** skill file path */
   path: string;

@@ -82,7 +82,7 @@ describe('fn:inBandCommand', () => {
     },
     {
       scenario: 'with a final newline',
-      script: "printf 'warning\\n' >&2; exit 7",
+      script: String.raw`printf 'warning\n' >&2; exit 7`,
       stderr: 'warning\n',
     },
   ])('should preserve $scenario guest stderr', async ({ script, stderr }) => {

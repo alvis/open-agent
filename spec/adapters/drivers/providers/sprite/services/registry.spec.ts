@@ -151,12 +151,10 @@ describe('mt:SpriteServiceControl.list private cause boundary', () => {
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(CommandFault);
     if (!(failure instanceof CommandFault)) {
-      throw new Error('Expected typed private registry failure');
+      throw new TypeError('Expected typed private registry failure');
     }
     expect(failure.cause).toBeInstanceOf(SyntaxError);
-    expect(String((failure.cause as SyntaxError).message)).toContain(
-      'PRIVATE_PR',
-    );
+    expect((failure.cause as SyntaxError).message).toContain('PRIVATE_PR');
 
     const nested = new CommandFault({
       code: 'PROVIDER',

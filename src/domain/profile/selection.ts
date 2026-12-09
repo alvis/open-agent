@@ -37,7 +37,7 @@ interface RequestedDriver {
   field: 'provider' | 'agent' | 'harnesses' | 'network';
   /** how the driver kind is named to the caller */
   label: string;
-  /** requested id */
+  /** identifier a flag, prompt or stored profile asked for */
   id: string;
 }
 

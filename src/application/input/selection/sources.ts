@@ -87,13 +87,13 @@ interface EnvironmentReader {
  */
 export function environmentReader(
   sources: InputSources,
-  scope: { isEnabled: boolean } = { isEnabled: true },
+  scope: { isEnabled: boolean } = ENABLED_SCOPE,
 ): EnvironmentReader {
   const raw = (environment: string | undefined): string | undefined =>
     scope.isEnabled && environment !== undefined
       ? [sources.fileEnv[environment], sources.processEnv[environment]]
           .map((value) => value?.trim())
-          .find((value) => Boolean(value))
+          .find(Boolean)
       : undefined;
 
   return {
@@ -157,11 +157,10 @@ function parseLiteralBoolean(
   if (value === undefined) {
     return { value: undefined, problems: [] };
   }
-  if (value === 'true' || value === 'false') {
-    return { value: value === 'true', problems: [] };
-  }
 
-  return { value: undefined, problems: [`${name} must be true or false`] };
+  return value === 'true' || value === 'false'
+    ? { value: value === 'true', problems: [] }
+    : { value: undefined, problems: [`${name} must be true or false`] };
 }
 
 /**
@@ -231,7 +230,7 @@ export interface Prompts {
    * @param message prompt label
    * @param defaultValue value Enter keeps
    * @param rule what the answer must be; whole minutes of at least 0 when absent
-   * @returns the number
+   * @returns the value entered, or the default when Enter is pressed alone
    */
   number(
     message: string,
@@ -242,6 +241,9 @@ export interface Prompts {
 
 /** the rule of the idle-minutes prompt */
 const MINUTES_RULE: NumberRule = { unit: 'minutes', minimum: 0 };
+
+/** the scope of a run whose environment values apply */
+const ENABLED_SCOPE: { isEnabled: boolean } = { isEnabled: true };
 
 /**
  * binds the selection prompts when the run may prompt

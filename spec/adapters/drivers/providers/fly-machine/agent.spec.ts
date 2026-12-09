@@ -136,7 +136,7 @@ describe('Fly agent lock recovery', () => {
     vi.stubEnv('AGENT_TEST_DIRECTORY', directory.path);
     const lock = join(directory.path, 'agent.lock');
     await mkdir(lock);
-    const stale = new Date(Date.now() - 121000);
+    const stale = new Date(Date.now() - 121_000);
     await utimes(lock, stale, stale);
     vi.mocked(rmdir).mockRejectedValueOnce(
       Object.assign(new Error('busy'), { code: 'EBUSY' }),

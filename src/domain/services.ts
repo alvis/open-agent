@@ -50,7 +50,7 @@ export interface PeriodicJob {
 
 /** a tool's name and when an upgrade last installed it */
 export interface ToolInstall {
-  /** tool name */
+  /** catalog identifier of the tool */
   name: string;
   /** ISO 8601 instant an upgrade last installed it; absent when none did */
   installedAt?: string;
@@ -58,7 +58,7 @@ export interface ToolInstall {
 
 /** a service that still runs an older version of a tool it runs on */
 export interface StaleService {
-  /** the service */
+  /** definition of the service that must restart to pick up the upgrade */
   service: ServiceDefinition;
   /** the tools installed since the service started, in `runsOn` order */
   tools: string[];
@@ -99,7 +99,7 @@ export function staleServices(
       (tool) => (installs.get(tool) ?? -Infinity) > started,
     );
 
-    return behind.length > 0 ? [{ service, tools: behind }] : [];
+    return behind.length > 0 ? { service, tools: behind } : [];
   });
 }
 

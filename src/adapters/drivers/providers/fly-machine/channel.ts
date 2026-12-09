@@ -41,7 +41,7 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 /** the REST exec endpoint buffers output and gives up after about a minute */
 const REST_EXEC_LIMIT_MS = 50_000;
 const CHECK_TIMEOUT_MS = 30_000;
-const MILLISECONDS_PER_SECOND = 1_000;
+const MILLISECONDS_PER_SECOND = 1000;
 const KIBIBYTE_BYTES = 1024;
 const MAX_BUFFER_BYTES = KIBIBYTE_BYTES * KIBIBYTE_BYTES;
 const MISSING_PATH_STATUS = 1;
@@ -52,7 +52,7 @@ const TRANSPORT_DIAGNOSTIC_LENGTH = 300;
  * machine's private address is known, so the first session is retried
  */
 const SSH_READY_WAIT_MS = 60_000;
-const SSH_READY_POLL_MS = 2_000;
+const SSH_READY_POLL_MS = 2000;
 const SSH_PROBE_TIMEOUT_MS = 30_000;
 /** prefix dropping root privileges to the agent account */
 const AGENT_PREFIX = ['/usr/sbin/runuser', '-u', 'agent', '--'] as const;
@@ -96,15 +96,12 @@ export class FlyGuestChannel implements GuestChannel {
   public async exec(command: GuestCommand): Promise<GuestExecResult> {
     const words = commandWords(command);
     const { timeoutMs } = command;
-    if (
-      command.input === undefined &&
+
+    return command.input === undefined &&
       timeoutMs !== undefined &&
       timeoutMs <= REST_EXEC_LIMIT_MS
-    ) {
-      return this.#restExec(words, timeoutMs);
-    }
-
-    return this.#sshExec(words, command.input, timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      ? this.#restExec(words, timeoutMs)
+      : this.#sshExec(words, command.input, timeoutMs ?? DEFAULT_TIMEOUT_MS);
   }
 
   /**

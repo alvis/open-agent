@@ -180,9 +180,7 @@ async function assertGuestProfile(
 async function readUpdateStatus(
   guest: GuestChannel,
 ): Promise<UpdateStatus | undefined> {
-  if (!(await guestFileExists(guest, UPDATE_STATUS_PATH))) {
-    return undefined;
-  }
-
-  return parseUpdateStatus(await readGuestFile(guest, UPDATE_STATUS_PATH));
+  return !(await guestFileExists(guest, UPDATE_STATUS_PATH))
+    ? undefined
+    : parseUpdateStatus(await readGuestFile(guest, UPDATE_STATUS_PATH));
 }

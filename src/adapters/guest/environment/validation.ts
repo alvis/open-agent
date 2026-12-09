@@ -285,11 +285,9 @@ export function environmentProblem(
   declarations: ProductDeclarations,
   candidate: object,
 ): string | undefined {
-  if (!hasEnvironmentFields(declarations, candidate)) {
-    return malformedField(declarations, candidate);
-  }
-
-  return consistencyProblem(candidate);
+  return !hasEnvironmentFields(declarations, candidate)
+    ? malformedField(declarations, candidate)
+    : consistencyProblem(candidate);
 }
 
 /**
@@ -373,9 +371,8 @@ function consistencyProblem(
   const unadapted = agent.harnesses.find(
     ({ adapter }) => adapter && !installed.has(adapter.tool),
   );
-  if (unadapted) {
-    return `harness ${unadapted.id} launches an adapter that is not installed`;
-  }
 
-  return undefined;
+  return unadapted
+    ? `harness ${unadapted.id} launches an adapter that is not installed`
+    : undefined;
 }

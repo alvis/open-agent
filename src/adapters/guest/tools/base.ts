@@ -51,7 +51,7 @@ const RUSTUP_EXECUTABLES = [
  * @returns the source
  */
 function brew(formula: string, binDirs?: readonly string[]): BrewToolSource {
-  return { kind: 'brew', formula, ...(binDirs ? { binDirs } : {}) };
+  return { kind: 'brew', formula, ...(binDirs && { binDirs }) };
 }
 
 /**

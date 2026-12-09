@@ -329,10 +329,10 @@ describe('fn:prepareResult', () => {
             {
               ...machine,
               name: 'tab\tline\nslash\\tail',
-              id: 'sprite-\u001b[31m',
+              id: 'sprite-\u{1B}[31m',
               state: 'run\rring',
               agentUrl: `https://primary.sprites.app/#token=${secret}`,
-              organization: 'org\u009b[0m',
+              organization: 'org\u{9B}[0m',
             },
           ],
         },
@@ -345,18 +345,18 @@ describe('fn:prepareResult', () => {
     expect(output.stderr).toBe('');
     expect(rows).toHaveLength(2);
     expect(columns).toEqual([
-      'tab\\tline\\nslash\\\\tail',
-      'sprite-\\u001b[31m',
-      'run\\rring',
+      String.raw`tab\tline\nslash\\tail`,
+      String.raw`sprite-\u001b[31m`,
+      String.raw`run\rring`,
       '',
       'https://primary.sprites.app/#token=[REDACTED]',
       'ready',
-      'org\\u009b[0m',
+      String.raw`org\u009b[0m`,
       'sprite',
     ]);
     expect(output.stdout).not.toContain(secret);
-    expect(output.stdout).not.toContain('\u001b');
-    expect(output.stdout).not.toContain('\u009b');
+    expect(output.stdout).not.toContain('\u{1B}');
+    expect(output.stdout).not.toContain('\u{9B}');
   });
 
   it('should keep JSON ahead of pipe TSV and human failures on stderr', () => {
@@ -842,7 +842,7 @@ describe('fn:prepareResult', () => {
                 adapter: {
                   at: '2026-10-09T00:10:00.000Z',
                   action: 'enter-idle-form',
-                  failure: 'suspend\u001b[2J refused\u009b31m',
+                  failure: 'suspend\u{1B}[2J refused\u{9B}31m',
                 },
                 diagnostics: [],
               },

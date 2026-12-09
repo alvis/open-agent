@@ -167,8 +167,10 @@ async function releaseProcess(directory: string): Promise<void> {
   await rm(join(sessions, String(process.pid)), { force: true });
   const named = await readdir(sessions).catch(() => []);
   const live = named.filter((name) => isLive(Number(name)));
-  for (const name of named.filter((entry) => !live.includes(entry))) {
-    await rm(join(sessions, name), { force: true });
+  for (const name of named) {
+    if (!live.includes(name)) {
+      await rm(join(sessions, name), { force: true });
+    }
   }
   if (live.length === 0) {
     await stopAgent();

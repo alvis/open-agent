@@ -1,5 +1,6 @@
-const FIRST_PRINTABLE_CODE = 32;
-const DELETE_CODE = 127;
+/** the first printable character, space; every character ordered below it is a C0 control */
+const FIRST_PRINTABLE = ' ';
+const DELETE = '\u{7F}';
 
 /**
  * accepts pasted printable characters while rejecting terminal control bytes
@@ -7,9 +8,8 @@ const DELETE_CODE = 127;
  * @returns whether the chunk contains only printable characters
  */
 export function isPrintableInput(input: string): boolean {
-  return Array.from(input).every((character) => {
-    const code = character.charCodeAt(0);
-
-    return code >= FIRST_PRINTABLE_CODE && code !== DELETE_CODE;
-  });
+  // one character per code point, which orders below a space exactly when it is a C0 control
+  return Array.from(input).every(
+    (character) => character >= FIRST_PRINTABLE && character !== DELETE,
+  );
 }

@@ -23,7 +23,7 @@ describe('rc:InteractionRoot', () => {
         <InteractionRoot activity={activity} onInterrupt={onInterrupt} />,
       );
       expect(view.lastFrame()).toContain('create stage is running');
-      view.stdin.write('\x03');
+      view.stdin.write('\u{3}');
       expect(onInterrupt).toHaveBeenCalledOnce();
     } finally {
       view.unmount();

@@ -88,18 +88,20 @@ export function Select<V extends string>({
 
       return;
     }
-    if (key.backspace || input === '\u007f') {
+    if (key.backspace || input === '\u{7F}') {
       setQuery((value) => value.slice(0, -1));
       setCursor(0);
       setFeedback('');
 
       return;
     }
-    if (!key.ctrl && !key.meta && input && isPrintableInput(input)) {
-      setQuery((value) => value + input);
-      setCursor(0);
-      setFeedback('');
+    if (!(!key.ctrl && !key.meta && input && isPrintableInput(input))) {
+      return;
     }
+
+    setQuery((value) => value + input);
+    setCursor(0);
+    setFeedback('');
   });
 
   return (

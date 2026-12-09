@@ -28,7 +28,9 @@ describe('fn:providersHolding', () => {
     const result = await providersHolding(
       [
         bound('sprite', {
-          get: vi.fn(async () => Promise.reject(notFound)),
+          get: vi.fn(async () => {
+            throw notFound;
+          }),
           list: vi.fn(async () => []),
         }),
         bound('fly-machine', {
@@ -46,7 +48,9 @@ describe('fn:providersHolding', () => {
     const result = await providersHolding(
       [
         bound('sprite', {
-          get: vi.fn(async () => Promise.reject(broken)),
+          get: vi.fn(async () => {
+            throw broken;
+          }),
           list: vi.fn(async () => []),
         }),
       ],

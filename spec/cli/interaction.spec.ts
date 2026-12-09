@@ -134,8 +134,8 @@ describe('fn:createInteraction', () => {
   });
 
   it.each([
-    { action: 'interrupt', input: '\x03', exit: 'cancel' },
-    { action: 'cancel with Escape', input: '\x1b', exit: 'back' },
+    { action: 'interrupt', input: '\u{3}', exit: 'cancel' },
+    { action: 'cancel with Escape', input: '\u{1B}', exit: 'back' },
   ])(
     'should $action a multiple-choice prompt without submitting a selection',
     async ({ input, exit }) => {
@@ -165,22 +165,23 @@ describe('fn:createInteraction', () => {
         expect(observed.result).toHaveProperty('code', 'CANCELLED');
       }
       expect(observed.result).toHaveProperty('exit.action', exit);
-      if (exit === 'back') {
-        const withoutParent = await driveInk(
-          async (interaction) =>
-            settleWithin(
-              interaction
-                .multiselect({ message: 'No parent choice' }, [
-                  { label: 'Plugin', value: 'plugin' },
-                ])
-                .catch((error: unknown) => error),
-            ),
-          [{ waitFor: 'No parent choice', input: '\x1b' }],
-        );
-
-        expect(withoutParent.matchedSteps).toBe(1);
-        expect(withoutParent.result).toHaveProperty('action', 'cancel');
+      if (exit !== 'back') {
+        return;
       }
+      const withoutParent = await driveInk(
+        async (interaction) =>
+          settleWithin(
+            interaction
+              .multiselect({ message: 'No parent choice' }, [
+                { label: 'Plugin', value: 'plugin' },
+              ])
+              .catch((error: unknown) => error),
+          ),
+        [{ waitFor: 'No parent choice', input: '\u{1B}' }],
+      );
+
+      expect(withoutParent.matchedSteps).toBe(1);
+      expect(withoutParent.result).toHaveProperty('action', 'cancel');
     },
   );
 
@@ -219,7 +220,7 @@ describe('fn:createInteraction', () => {
       void pending.catch(() => undefined);
       await vi.waitFor(() => {
         expect(captured).toContain('Private credential');
-        expect(captured).toContain('\x1b[?2026l');
+        expect(captured).toContain('\u{1B}[?2026l');
       });
 
       input.write(secretValue);
@@ -332,7 +333,7 @@ describe('fn:createInteraction', () => {
             backLabel: 'previous menu',
           }),
         ),
-      [{ waitFor: 'Choose a local value', input: '\x1b' }],
+      [{ waitFor: 'Choose a local value', input: '\u{1B}' }],
     );
     const cancelled = await driveInk(
       async (interaction) => {
@@ -349,7 +350,7 @@ describe('fn:createInteraction', () => {
 
         throw new Error('Ctrl-C unexpectedly returned to the local menu');
       },
-      [{ waitFor: 'Choose a value', input: '\x03' }],
+      [{ waitFor: 'Choose a value', input: '\u{3}' }],
     );
 
     expect(back.matchedSteps).toBe(1);

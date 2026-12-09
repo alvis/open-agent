@@ -48,7 +48,7 @@ export class PairingSecret {
       : new URL(
           `#token=${encodeURIComponent(token)}`,
           redactResolved(this.#url),
-        ).toString();
+        ).href;
   }
 
   /**

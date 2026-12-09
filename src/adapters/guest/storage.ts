@@ -25,9 +25,9 @@ const STATE_MARKER = '--- storage.json';
  */
 const STORAGE_PROBE = [
   `measure=$(timeout ${String(MEASURE_LIMIT_SECONDS)} df -P -k -- "$1") || exit 1`,
-  `printf '%s\\n' "$measure"`,
+  String.raw`printf '%s\n' "$measure"`,
   'if test -f "$2" && ! test -L "$2"; then',
-  `  printf '%s\\n' '${STATE_MARKER}'`,
+  String.raw`  printf '%s\n' '${STATE_MARKER}'`,
   `  head -c ${String(STATE_READ_BYTES)} -- "$2"`,
   'fi',
 ].join('\n');
@@ -72,7 +72,7 @@ export async function inspectStorage(
 
   return parseStorageProbe({
     measure: split === -1 ? stdout : stdout.slice(0, split),
-    ...(split === -1 ? {} : { state: stdout.slice(split + marker.length) }),
+    ...(split !== -1 && { state: stdout.slice(split + marker.length) }),
     policy: params.policy,
   });
 }

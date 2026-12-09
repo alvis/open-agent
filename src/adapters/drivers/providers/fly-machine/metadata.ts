@@ -65,8 +65,8 @@ export function metadataUpdate(
 ): Record<string, string> {
   return {
     [SETUP_KEY]: setupValue(metadata.setup),
-    ...(metadata.profile ? profileEntries(metadata.profile) : {}),
-    ...(metadata.version ? { [VERSION_KEY]: metadata.version } : {}),
+    ...(metadata.profile && profileEntries(metadata.profile)),
+    ...(metadata.version && { [VERSION_KEY]: metadata.version }),
   };
 }
 
@@ -84,8 +84,8 @@ export function readMetadata(
 
   return {
     setup: setup === 'ready' || setup === 'incomplete' ? setup : 'not recorded',
-    ...(profile ? { profile } : {}),
-    ...(version ? { version } : {}),
+    ...(profile && { profile }),
+    ...(version && { version }),
   };
 }
 

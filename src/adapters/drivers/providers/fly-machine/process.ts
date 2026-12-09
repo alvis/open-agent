@@ -84,7 +84,7 @@ export class FlyGuestProcess
       this.#child.kill();
     } else {
       // settles after the caller's current tick, as a child process exit does
-      process.nextTick(() => this.#settle({ exit: KILLED_STATUS }));
+      queueMicrotask(() => this.#settle({ exit: KILLED_STATUS }));
     }
   }
 

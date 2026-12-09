@@ -433,8 +433,8 @@ function expectTsvOutput(entry: CorpusCase, prepared: PreparedResult): void {
     expect(prepared.notes).toContain(provider.provider);
   }
   expect(prepared.text).not.toContain('\r');
-  expect(prepared.text).not.toContain('\u001b');
-  expect(prepared.text).not.toContain('\u009b');
+  expect(prepared.text).not.toContain('\u{1B}');
+  expect(prepared.text).not.toContain('\u{9B}');
 }
 
 /**
@@ -497,7 +497,7 @@ function expectHumanFailure(
  * @param value input field
  */
 function containsControlCharacter(value: string): boolean {
-  return ['\t', '\n', '\r', '\\', '\u001b', '\u009b'].some((character) =>
+  return ['\t', '\n', '\r', '\\', '\u{1B}', '\u{9B}'].some((character) =>
     value.includes(character),
   );
 }

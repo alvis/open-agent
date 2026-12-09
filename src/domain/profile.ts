@@ -86,11 +86,11 @@ export interface ProfileOptions {
 
 /** default driver choices, keyed by the input that selects among them */
 export interface DefaultSelection {
-  /** default provider */
+  /** provider when neither a flag nor a prompt selects one */
   provider: ProviderId;
   /** default ACP agent */
   agent: AgentId;
-  /** default harnesses */
+  /** harnesses installed when neither a flag nor a prompt selects any */
   harnesses: readonly HarnessId[];
   /** network when neither a choice nor a network's own inputs select one */
   network: NetworkId;

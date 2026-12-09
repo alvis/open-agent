@@ -68,8 +68,8 @@ export async function preflightFlyMachine(
   const decodable =
     token &&
     flyctl &&
-    !problems.some(({ subject }) =>
-      [FLYCTL, credential.environment].includes(subject),
+    problems.every(
+      ({ subject }) => ![FLYCTL, credential.environment].includes(subject),
     );
   if (!decodable) {
     return problems;

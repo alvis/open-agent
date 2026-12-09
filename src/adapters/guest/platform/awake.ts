@@ -28,4 +28,4 @@ export const AWAKE_COMMAND = AWAKE_ASSET.installAs;
 export type AwakeAction = 'heartbeat' | 'hold-open' | 'hold-close';
 
 /** longest budget, in milliseconds, an awake event may be given */
-export const AWAKE_DEADLINE_MS = 8_000;
+export const AWAKE_DEADLINE_MS = 8000;

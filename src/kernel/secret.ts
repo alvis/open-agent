@@ -21,6 +21,8 @@ interface SecretParams {
 }
 
 const REDACTED = '[REDACTED]';
+/** the key `util.inspect` reads a custom rendering from */
+const INSPECT_CUSTOM = inspect.custom;
 
 /** the value of each secret, kept off the object so no enumeration reaches it */
 const values = new WeakMap<Secret, string>();
@@ -92,7 +94,7 @@ export class Secret {
    * withholds the value from `util.inspect` and console output
    * @returns the source and the redaction marker
    */
-  public [inspect.custom](): string {
+  public [INSPECT_CUSTOM](): string {
     return `Secret(${this.source}) ${REDACTED}`;
   }
 }

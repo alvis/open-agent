@@ -154,7 +154,7 @@ async function runResolver(
   );
   const results: unknown = JSON.parse(stdout);
   if (!Array.isArray(results)) {
-    throw new Error('Source resolver did not return a result list');
+    throw new TypeError('Source resolver did not return a result list');
   }
 
   return { results, stdout, stderr };

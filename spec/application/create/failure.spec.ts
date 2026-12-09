@@ -126,7 +126,7 @@ describe('cmd:create failure', () => {
           message: 'Creation state is unknown',
           machine: 'quiet-machine',
           outcome: 'unknown',
-          cause: new Error(''),
+          cause: Object.assign(new Error('no diagnostic'), { message: '' }),
         }),
         preflight,
       );

@@ -212,10 +212,12 @@ describe('fn:setupAll', () => {
         ),
       ).resolves.toMatchObject({
         tools: 'updated',
-        ...(withPairCode ? { pairing: { status: 'created' } } : {}),
-        ...(optionalSections
-          ? { github: 'skipped', gitIdentity: 'configured', setupFile: 'ran' }
-          : {}),
+        ...(withPairCode && { pairing: { status: 'created' } }),
+        ...(optionalSections && {
+          github: 'skipped',
+          gitIdentity: 'configured',
+          setupFile: 'ran',
+        }),
       });
 
       expect(

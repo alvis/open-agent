@@ -12,10 +12,10 @@ export const SCHEMA_LABEL = 'open-agent-schema-v1';
 export const SETUP_READY_LABEL = 'open-agent-setup-ready';
 /** marks a workstation that needs a targeted setup retry */
 export const SETUP_INCOMPLETE_LABEL = 'open-agent-setup-incomplete';
-const SETUP_LABELS: readonly string[] = [
+const SETUP_LABELS: ReadonlySet<string> = new Set([
   SETUP_READY_LABEL,
   SETUP_INCOMPLETE_LABEL,
-];
+]);
 /** prefixes the open-agent release that last set the Sprite up */
 export const VERSION_LABEL_PREFIX = `${MANAGED_LABEL}-version-`;
 // a label holds lowercase letters, digits and hyphens, so a version's dots
@@ -49,7 +49,7 @@ export function readMetadataLabels(
         ? 'incomplete'
         : 'not recorded',
     profile: readProfileSummary(labels),
-    ...(version ? { version } : {}),
+    ...(version && { version }),
   };
 }
 
@@ -75,7 +75,7 @@ export function mergeMetadataLabels(
   const replacesVersion = metadata.version !== undefined;
   const retained = current.filter(
     (label) =>
-      !SETUP_LABELS.includes(label) &&
+      !SETUP_LABELS.has(label) &&
       !(replacesProfile && isProfileSummaryLabel(label)) &&
       !(replacesVersion && label.startsWith(VERSION_LABEL_PREFIX)),
   );

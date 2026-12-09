@@ -39,6 +39,19 @@ interface WorkstationActionContext {
 type WorkstationAction =
   'details' | 'pair' | 'inspect' | 'setup' | 'upgrade' | 'copy' | 'terminate';
 
+/** an action that runs a command of its own rather than showing details */
+type MenuCommand = Extract<
+  WorkstationAction,
+  'setup' | 'upgrade' | 'terminate'
+>;
+
+/** every action that runs a command of its own */
+const MENU_COMMANDS: ReadonlySet<WorkstationAction> = new Set<MenuCommand>([
+  'setup',
+  'upgrade',
+  'terminate',
+]);
+
 /**
  * lists the actions for one workstation, named after its recorded drivers
  * @param dependencies the registered drivers, the profile defaults
@@ -181,7 +194,7 @@ async function applyWorkstationAction(
   const actionRequest = menuActionRequest(request);
   currentOperation()?.select(actionCommand(action));
   try {
-    if (action === 'setup' || action === 'upgrade' || action === 'terminate') {
+    if (isMenuCommand(action)) {
       return await runMenuCommand(dependencies, action, {
         request: actionRequest,
         provider,
@@ -238,11 +251,10 @@ async function runMenuCommand(
   if (command === 'setup') {
     return setupWorkstation(dependencies, { ...params, request });
   }
-  if (command === 'upgrade') {
-    return upgradeWorkstation(dependencies, { ...params, request, ask: true });
-  }
 
-  return terminateWorkstation(dependencies, { ...params, request });
+  return command === 'upgrade'
+    ? upgradeWorkstation(dependencies, { ...params, request, ask: true })
+    : terminateWorkstation(dependencies, { ...params, request });
 }
 
 /**
@@ -291,7 +303,14 @@ function menuActionRequest(request: CommandRequest): CommandRequest {
  * @returns actual command identity
  */
 function actionCommand(action: WorkstationAction): CommandName {
-  return action === 'setup' || action === 'upgrade' || action === 'terminate'
-    ? action
-    : 'show';
+  return isMenuCommand(action) ? action : 'show';
+}
+
+/**
+ * tells whether an action runs a command of its own rather than showing details
+ * @param action selected menu action
+ * @returns true for `setup`, `upgrade` and `terminate`
+ */
+function isMenuCommand(action: WorkstationAction): action is MenuCommand {
+  return MENU_COMMANDS.has(action);
 }

@@ -80,8 +80,8 @@ function providerFor(
 }
 
 const AWAKE_HOLD: WorkstationSessionParams['awakeHold'] = {
-  open: (pid) => ({ argv: ['awake', 'open', String(pid)], timeoutMs: 1_000 }),
-  close: (pid) => ({ argv: ['awake', 'close', String(pid)], timeoutMs: 1_000 }),
+  open: (pid) => ({ argv: ['awake', 'open', String(pid)], timeoutMs: 1000 }),
+  close: (pid) => ({ argv: ['awake', 'close', String(pid)], timeoutMs: 1000 }),
 };
 
 async function openWith(shell: ReplyingShell) {
@@ -121,7 +121,7 @@ describe('fn:openWorkstationSession', () => {
       pid: 51,
     });
     await expect(
-      session.run({ argv: ['/bin/true'], timeoutMs: 1_000 }),
+      session.run({ argv: ['/bin/true'], timeoutMs: 1000 }),
     ).resolves.toEqual({
       exitCode: 0,
       stdout: 'ran',

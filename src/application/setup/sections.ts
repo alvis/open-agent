@@ -179,10 +179,10 @@ export async function setupGit(
     interaction,
     requirementSelection: ['gitIdentity'],
   });
-  if (!input.gitIdentity && interaction && !input.missing.length) {
+  if (!input.gitIdentity && interaction && input.missing.length === 0) {
     return { gitIdentity: 'preserved' };
   }
-  if (input.missing.length || !input.gitIdentity) {
+  if (input.missing.length > 0 || !input.gitIdentity) {
     throw missingSetupInputs(input.missing);
   }
   mutation.started = true;

@@ -264,7 +264,7 @@ export type ServiceRestart = RestartedService | UnrestartedService;
 
 /** a stale service that runs again on its upgraded tools */
 export interface RestartedService {
-  /** the service */
+  /** name of the restarted service */
   service: string;
   /** the tools installed since the service started */
   tools: string[];
@@ -274,7 +274,7 @@ export interface RestartedService {
 
 /** a stale service an upgrade left running an older tool */
 export interface UnrestartedService {
-  /** the service */
+  /** name of the service left running */
   service: string;
   /** the tools installed since the service started */
   tools: string[];

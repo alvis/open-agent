@@ -8,10 +8,10 @@ describe('fn:isPrintableInput', () => {
       isPrintableInput,
     );
     const rejected = [
-      '\u001b[31msecret',
+      '\u{1B}[31msecret',
       'line\nfeed',
-      '\u007f',
-      'nul\u0000byte',
+      '\u{7F}',
+      'nul\0byte',
     ].map(isPrintableInput);
 
     expect({ accepted, rejected }).toEqual({

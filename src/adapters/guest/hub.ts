@@ -86,15 +86,16 @@ export async function inspectHub(guest: GuestChannel): Promise<HubStatus> {
     };
   }
   const status = Number(result.stdout.trim());
-  if (!Number.isInteger(status)) {
-    throw new Error('Gateway readiness probe returned a malformed result');
+  if (Number.isInteger(status)) {
+    return {
+      reachable: status >= HTTP_SUCCESS_MIN && status <= HTTP_SUCCESS_MAX,
+      skipped: false,
+      status,
+    };
   }
 
-  return {
-    reachable: status >= HTTP_SUCCESS_MIN && status <= HTTP_SUCCESS_MAX,
-    skipped: false,
-    status,
-  };
+  // a plain Error, as inspection records it as an unavailable proxy probe but rethrows a TypeError as a code fault
+  throw new Error('Gateway readiness probe returned a malformed result');
 }
 
 /**
@@ -109,7 +110,11 @@ function curlConfig(options: Readonly<Record<string, string>>): string {
         throw new Error(`The gateway ${name} holds a control character`);
       }
 
-      return `${name} = "${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"\n`;
+      const escaped = value
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', String.raw`\"`);
+
+      return `${name} = "${escaped}"\n`;
     })
     .join('');
 }

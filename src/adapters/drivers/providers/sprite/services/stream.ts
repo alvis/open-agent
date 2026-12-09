@@ -83,14 +83,15 @@ export async function drainServiceStartup(
       failure = event;
     }
   });
-  if (failure) {
-    const status =
-      failure.exitCode === undefined ? '' : ` (exit ${failure.exitCode})`;
-    throw new CommandFault({
-      code: 'PROVIDER',
-      message: `Sprite service ${sanitizeGuestDiagnostic(name)} reported ${failure.type}${status}`,
-    });
+  if (!failure) {
+    return;
   }
+  const status =
+    failure.exitCode === undefined ? '' : ` (exit ${failure.exitCode})`;
+  throw new CommandFault({
+    code: 'PROVIDER',
+    message: `Sprite service ${sanitizeGuestDiagnostic(name)} reported ${failure.type}${status}`,
+  });
 }
 
 /**

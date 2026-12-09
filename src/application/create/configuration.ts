@@ -146,17 +146,19 @@ async function enrolAndConfigure(
     action: async () => configureNative(dependencies, guest, configuration),
   });
   const { setupFile } = configuration;
-  if (setupFile) {
-    interaction?.progress({
-      stage: 'configuration',
-      message: 'Running the setup file',
-    });
-    await traceStage({
-      stage: 'create.setup-file',
-      action: async () =>
-        dependencies.guest.native.runSetupFile(guest, setupFile),
-    });
+  if (!setupFile) {
+    return;
   }
+
+  interaction?.progress({
+    stage: 'configuration',
+    message: 'Running the setup file',
+  });
+  await traceStage({
+    stage: 'create.setup-file',
+    action: async () =>
+      dependencies.guest.native.runSetupFile(guest, setupFile),
+  });
 }
 
 /**

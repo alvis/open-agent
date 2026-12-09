@@ -148,13 +148,11 @@ export function refusedBottles(
     'source' in resolution &&
     resolution.source.kind === 'brew' &&
     unbottled.has(resolution.source.formula)
-      ? [
-          {
-            tool: resolution.tool,
-            source: resolution.source,
-            reason: `Homebrew has no bottle of ${resolution.source.formula}, or of a dependency, for this architecture`,
-          },
-        ]
+      ? {
+          tool: resolution.tool,
+          source: resolution.source,
+          reason: `Homebrew has no bottle of ${resolution.source.formula}, or of a dependency, for this architecture`,
+        }
       : [],
   );
 }

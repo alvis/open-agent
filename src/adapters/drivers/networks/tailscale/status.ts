@@ -90,7 +90,7 @@ export function parseTailnetStatus(
     ip: firstIpv4(self.TailscaleIPs),
     online: self.Online === true,
     exitNode: typeof exit.ID === 'string' ? exit.ID : undefined,
-    exitNodeIp: firstIpv4(exit.TailscaleIPs ?? peerAddresses)?.split('/')[0],
+    exitNodeIp: firstIpv4(exit.TailscaleIPs ?? peerAddresses)?.split('/', 1)[0],
     exitNodeName: peerName(selectedPeer),
     skipped: false,
     ...network,
@@ -151,7 +151,7 @@ async function probeTailnetEgress(
   );
   const probeAddress =
     dns.status === 'fulfilled'
-      ? dns.value.stdout.trim().split(/\s+/)[0]
+      ? dns.value.stdout.trim().split(/\s+/, 1)[0]
       : undefined;
   // ip is found on the PATH, as the launcher finds it, since Homebrew's
   // iproute2 links it outside /usr/sbin

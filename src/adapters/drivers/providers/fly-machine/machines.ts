@@ -8,7 +8,7 @@ export interface FlyMachineOffer extends MachineOffer {
   cpuKind: FlyGuest['cpuKind'];
 }
 
-const MEGABYTES_PER_GIGABYTE = 1_024;
+const MEGABYTES_PER_GIGABYTE = 1024;
 
 /**
  * the Fly presets a workstation can run on, cheapest first and in whole

@@ -32,18 +32,20 @@ function claudeGuest(
   }) satisfies GuestProcess;
   stdin.on('data', (chunk: Buffer) => {
     const frame: unknown = JSON.parse(chunk.toString());
-    if (
+    if (!(
       isRecord(frame) &&
       isRecord(frame.request) &&
       typeof frame.request.subtype === 'string'
-    ) {
-      stdout.write(
-        `${JSON.stringify({ type: 'system', subtype: 'hook_started', hook_id: 'h', hook_name: 'SessionStart', hook_event: 'SessionStart', uuid: 'u', session_id: 's' })}\n`,
-      );
-      stdout.write(
-        `${JSON.stringify(reply(frame.request.subtype, frame.request_id))}\n`,
-      );
+    )) {
+      return;
     }
+
+    stdout.write(
+      `${JSON.stringify({ type: 'system', subtype: 'hook_started', hook_id: 'h', hook_name: 'SessionStart', hook_event: 'SessionStart', uuid: 'u', session_id: 's' })}\n`,
+    );
+    stdout.write(
+      `${JSON.stringify(reply(frame.request.subtype, frame.request_id))}\n`,
+    );
   });
   stdin.on('finish', () => events.emit('exit', 0));
 

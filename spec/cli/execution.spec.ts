@@ -45,13 +45,14 @@ vi.mock('node:process', async (importOriginal) => {
   const outputBuffer = new PassThrough();
   const errorBuffer = new PassThrough();
   let rawInput = false;
+  const ttyProperties = new Set<string | symbol>([
+    'isTTY',
+    'setRawMode',
+    'isRaw',
+  ]);
   const input = new Proxy(actual.stdin, {
     has(target, property) {
-      return property === 'isTTY' ||
-        property === 'setRawMode' ||
-        property === 'isRaw'
-        ? true
-        : Reflect.has(target, property);
+      return ttyProperties.has(property) || Reflect.has(target, property);
     },
     get(target, property, receiver) {
       if (property === 'isTTY') {
@@ -67,7 +68,7 @@ vi.mock('node:process', async (importOriginal) => {
           return input;
         };
       }
-      if (property in inputBuffer) {
+      if (Reflect.has(inputBuffer, property)) {
         const value: unknown = Reflect.get(inputBuffer, property, inputBuffer);
 
         return typeof value === 'function'
@@ -126,7 +127,7 @@ vi.mock('node:process', async (importOriginal) => {
             return true;
           };
         }
-        if (property in buffer) {
+        if (Reflect.has(buffer, property)) {
           const value: unknown = Reflect.get(buffer, property, buffer);
 
           return typeof value === 'function'
@@ -158,11 +159,10 @@ vi.mock('node:process', async (importOriginal) => {
       if (property === 'stderr') {
         return errors;
       }
-      if (property === 'exitCode') {
-        return exitCode.read();
-      }
 
-      return Reflect.get(target, property, receiver);
+      return property === 'exitCode'
+        ? exitCode.read()
+        : Reflect.get(target, property, receiver);
     },
     set(
       ...[target, property, value, receiver]: [
@@ -257,24 +257,22 @@ function state(): ExecutionState {
 }
 
 /**
- * captures real emission and stream flushing for one command invocation
- * @param params request and optional caller-owned state
+ * captures real emission and stream flushing for one command invocation, starting from a fresh state
+ * @param params the invocation to capture
  * @param params.request selected command request
- * @param params.state optional caller-owned invocation state
  * @returns captured output, status and final invocation state
  */
 async function captureExecution({
   request: selected,
-  state: invocation = state(),
 }: {
   request: CommandRequest;
-  state?: ExecutionState;
 }): Promise<{
   stdout: string;
   stderr: string;
   exitCode: typeof process.exitCode;
   state: ExecutionState;
 }> {
+  const invocation = state();
   const originalExitCode = process.exitCode;
   let outputText = '';
   let errorText = '';
@@ -637,7 +635,7 @@ describe('fn:execute', () => {
 
     expect({
       status: captured.stderr.includes('SUCCESS: colour-selected'),
-      colored: captured.stderr.includes('\u001b[32m'),
+      colored: captured.stderr.includes('\u{1B}[32m'),
       exitCode: captured.exitCode,
     }).toEqual({ status: true, colored: true, exitCode: 0 });
   });

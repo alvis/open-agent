@@ -220,11 +220,11 @@ function formatListTsv(rows: Array<Record<string, string>>): string {
 function escapeTsvCell(value: string): string {
   return value
     .replaceAll('\\', '\\\\')
-    .replaceAll('\t', '\\t')
-    .replaceAll('\n', '\\n')
-    .replaceAll('\r', '\\r')
-    .replaceAll('\u001b', '\\u001b')
-    .replaceAll('\u009b', '\\u009b');
+    .replaceAll('\t', String.raw`\t`)
+    .replaceAll('\n', String.raw`\n`)
+    .replaceAll('\r', String.raw`\r`)
+    .replaceAll('\u{1B}', String.raw`\u001b`)
+    .replaceAll('\u{9B}', String.raw`\u009b`);
 }
 
 /**
@@ -248,9 +248,7 @@ function listNotes(data: JsonObject, machines: JsonValue[]): string {
       .filter(isJsonObject)
       .flatMap(({ name, newerRelease }) =>
         typeof newerRelease === 'string'
-          ? [
-              `Workstation ${typeof name === 'string' ? name : 'unknown'} was set up by open-agent ${newerRelease}; upgrade open-agent to manage it\n`,
-            ]
+          ? `Workstation ${typeof name === 'string' ? name : 'unknown'} was set up by open-agent ${newerRelease}; upgrade open-agent to manage it\n`
           : [],
       ),
   ].join('');

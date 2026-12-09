@@ -350,9 +350,10 @@ function annotateSecretSources(
     reference: string | undefined,
     resolved: string | undefined,
   ): void => {
+    const existing = sources[environment];
     if (reference) {
       sources[environment] = 'explicit secret reference';
-    } else if (resolved && !sources[environment]) {
+    } else if (resolved && !existing) {
       sources[environment] = 'local credential store';
     }
   };

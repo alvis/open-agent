@@ -28,7 +28,7 @@ describe('fn:runGuest', () => {
     const argvSecret = 'argv-private-unique';
     const envSecret = 'env-private-unique';
     const inputSecret = 'input-private-unique';
-    const stderr = `old-diagnostic-${'x'.repeat(520)}\u001b[31m${secret}\u001b[0m\u0000final-marker`;
+    const stderr = `old-diagnostic-${'x'.repeat(520)}\u{1B}[31m${secret}\u{1B}[0m\0final-marker`;
     const execute = vi.spyOn(sprite, 'execFileHTTP').mockResolvedValue({
       stdout: 'stdout-private-unique',
       stderr,
@@ -46,7 +46,7 @@ describe('fn:runGuest', () => {
     ).catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ code: 'PROVIDER' });
-    const message = String((failure as Error).message);
+    const message = (failure as Error).message;
     expect(message).toContain(
       'Guest updater verification exited with status 23',
     );
@@ -63,8 +63,8 @@ describe('fn:runGuest', () => {
     ]) {
       expect(message).not.toContain(privateValue);
     }
-    expect(message).not.toContain('\u001b');
-    expect(message).not.toContain('\u0000');
+    expect(message).not.toContain('\u{1B}');
+    expect(message).not.toContain('\0');
     expect(execute).toHaveBeenCalledOnce();
   });
 });

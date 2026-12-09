@@ -43,8 +43,8 @@ const RATE_LIMIT_ATTEMPTS = 6;
 const RATE_LIMITED_STATUS = 429;
 const RETRY_BASE_MS = 500;
 /** no wait between attempts exceeds this, whatever the API asks for */
-const RETRY_LIMIT_MS = 8_000;
-const MILLISECONDS_PER_SECOND = 1_000;
+const RETRY_LIMIT_MS = 8000;
+const MILLISECONDS_PER_SECOND = 1000;
 const RETRY_SECONDS = /^\d+$/u;
 
 /**
@@ -105,7 +105,7 @@ async function attemptRequest(
   request: FlyRequest,
 ): Promise<Attempt> {
   const { method, path, body, timeoutMs = API_TIMEOUT_MS } = request;
-  const route = `${method} ${path.split('?')[0]}`;
+  const route = `${method} ${path.split('?', 1)[0]}`;
   let response: Response;
   try {
     response = await runOperation(async () =>
@@ -113,7 +113,7 @@ async function attemptRequest(
         method,
         headers: {
           authorization,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(body !== undefined && { 'content-type': 'application/json' }),
         },
         body: JSON.stringify(body),
         signal: operationSignal(timeoutMs),

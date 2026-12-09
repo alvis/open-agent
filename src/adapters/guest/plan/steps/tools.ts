@@ -239,9 +239,9 @@ function brewActions(spec: ToolSpec, source: BrewToolSource): SourceActions {
 function npmActions(source: NpmToolSource): SourceActions {
   return {
     libraries: [NPM_LIBRARY],
-    ...(source.distTag
-      ? { check: [['oa_npm_current', source.package, source.distTag]] }
-      : {}),
+    ...(source.distTag && {
+      check: [['oa_npm_current', source.package, source.distTag]],
+    }),
     apply: [['oa_npm_install', source.package, source.distTag ?? 'latest']],
     timeoutMs: NPM_LIMIT_MS,
   };
@@ -313,6 +313,6 @@ function probeCommand(probe: ToolVersionProbe): StepCommand {
   return {
     argv: [probe.executable, ...probe.args],
     account: probe.account,
-    ...(probe.environment ? { environment: probe.environment } : {}),
+    ...(probe.environment && { environment: probe.environment }),
   };
 }

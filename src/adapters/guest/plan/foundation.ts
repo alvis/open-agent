@@ -92,7 +92,7 @@ export async function foundationSteps(
   const homebrew = family.homebrew(release);
   const brewTools = context.resolutions.flatMap((resolution) =>
     'source' in resolution && resolution.source.kind === 'brew'
-      ? [resolution.tool]
+      ? resolution.tool
       : [],
   );
   const required = new Set(

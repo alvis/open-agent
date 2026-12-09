@@ -95,7 +95,7 @@ export class SpriteGuestChannel implements GuestChannel {
     return new SpriteGuestProcess(
       this.#sprite.spawn(SUDO_PROGRAM, commandArguments(command), {
         tty: false,
-        ...(command.environment ? { env: { ...command.environment } } : {}),
+        ...(command.environment && { env: { ...command.environment } }),
       }),
     );
   }

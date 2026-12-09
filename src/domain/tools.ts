@@ -20,7 +20,7 @@ export interface SystemRepository {
     uri: string;
     /** suite; `{codename}` stands for the guest's release codename */
     suite: string;
-    /** components */
+    /** archive areas to enable, such as `main` */
     components: readonly string[];
   };
 }

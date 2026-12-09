@@ -85,7 +85,9 @@ describe('fn:growVolume', () => {
       code: 'failed',
       message: 'Fly Machines API PUT /extend returned 400: too large',
     });
-    const { api } = apiWith(async () => Promise.reject(refusal));
+    const { api } = apiWith(async () => {
+      throw refusal;
+    });
 
     await expect(
       growVolume({ api, app: 'agent', machine, sizeGb: 600 }),
@@ -99,7 +101,9 @@ describe('fn:growVolume', () => {
 
   it('should pass on a failure that is not a provider refusal unchanged', async () => {
     const cancelled = new Error('cancelled');
-    const { api } = apiWith(async () => Promise.reject(cancelled));
+    const { api } = apiWith(async () => {
+      throw cancelled;
+    });
 
     await expect(
       growVolume({ api, app: 'agent', machine, sizeGb: 60 }),

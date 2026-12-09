@@ -89,7 +89,7 @@ export async function inspectAgentRelease(
     const reason =
       errors.find((line) => line.startsWith('npm error code ')) ??
       errors[0] ??
-      stderr.trim().split('\n')[0]!.trim();
+      stderr.trim().split('\n', 1)[0]!.trim();
 
     return {
       status: 'unknown',
@@ -104,6 +104,6 @@ export async function inspectAgentRelease(
   return {
     status: 'known',
     tagged,
-    ...(installed ? { installed } : {}),
+    ...(installed && { installed }),
   };
 }

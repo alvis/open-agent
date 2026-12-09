@@ -45,12 +45,12 @@ export async function driveInk<T>(
       const ready =
         step.waitForRender === false
           ? position + step.waitFor.length
-          : captured.indexOf('\x1b[?2026l', position + step.waitFor.length);
+          : captured.indexOf('\u{1B}[?2026l', position + step.waitFor.length);
       if (ready < 0) {
         break;
       }
       searchFrom =
-        ready + (step.waitForRender === false ? 0 : '\x1b[?2026l'.length);
+        ready + (step.waitForRender === false ? 0 : '\u{1B}[?2026l'.length);
       matchedSteps++;
       const chunks = typeof step.input === 'string' ? [step.input] : step.input;
       const writeChunk = (index: number): void => {

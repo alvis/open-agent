@@ -69,9 +69,9 @@ export const HOOK_TIMEOUT_SECONDS = 30;
  * part of a hook's timeout kept free of the awake command's run budget for
  * the harness's shell and Node to start the command, in milliseconds
  */
-export const HOOK_START_MARGIN_MS = 1_000;
+export const HOOK_START_MARGIN_MS = 1000;
 
-const MILLISECONDS_PER_SECOND = 1_000;
+const MILLISECONDS_PER_SECOND = 1000;
 
 /**
  * the turn events every harness reports: turn start holds the workstation,
@@ -217,7 +217,7 @@ function nativeHooks(value: unknown): Record<string, unknown> {
     });
   }
 
-  return { ...(value ?? {}) };
+  return { ...value };
 }
 
 /**
@@ -275,8 +275,8 @@ function withoutStaleHandlers(
         (isRecord(handler) && handler.command === command),
     );
 
-    return kept.length || !group.hooks.length
-      ? [{ ...group, hooks: kept }]
+    return kept.length > 0 || group.hooks.length === 0
+      ? { ...group, hooks: kept }
       : [];
   });
 }

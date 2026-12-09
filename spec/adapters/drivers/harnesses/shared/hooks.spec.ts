@@ -67,7 +67,7 @@ describe('fn:workHookCommands', () => {
 describe('fn:awakeBudgetMs', () => {
   it('should leave the start margin of a short timeout free and cap a long one at the command deadline', () => {
     expect([awakeBudgetMs(3), awakeBudgetMs(10)]).toEqual([
-      3_000 - HOOK_START_MARGIN_MS,
+      3000 - HOOK_START_MARGIN_MS,
       AWAKE_DEADLINE_MS,
     ]);
   });
@@ -99,7 +99,7 @@ describe('harness hook timeouts', () => {
       const overruns = events.filter(({ timeoutSeconds }) => {
         const budget = awakeBudgetMs(timeoutSeconds);
 
-        return budget + HOOK_START_MARGIN_MS > timeoutSeconds * 1_000;
+        return budget + HOOK_START_MARGIN_MS > timeoutSeconds * 1000;
       });
 
       expect(overruns).toEqual([]);

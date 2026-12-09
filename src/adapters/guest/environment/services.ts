@@ -57,7 +57,7 @@ export function environmentNetwork(
   network: Pick<NetworkDriver, 'id' | 'daemon' | 'launcher'>,
 ): EnvironmentNetwork | null {
   const { id, daemon, launcher } = network;
-  if (!daemon !== !launcher) {
+  if (Boolean(daemon) !== Boolean(launcher)) {
     throw new Error(`Network ${id} declares a daemon without its launcher`);
   }
   if (!daemon || !launcher) {

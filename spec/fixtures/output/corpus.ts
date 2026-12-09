@@ -737,13 +737,13 @@ export const CORPUS: readonly CorpusCase[] = [
         {
           ...SPRITE_LISTED,
           name: 'tab\tline\nslash\\tail',
-          id: 'sprite-\u001b[31m',
+          id: 'sprite-\u{1B}[31m',
           state: 'run\rring',
           createdAt: sdkObservation<string>(
             new Date('2026-10-09T12:00:00.000Z'),
           ),
           agentUrl: `https://primary.sprites.app/#token=${NESTED_SECRET}`,
-          organization: 'org\u009b[0m',
+          organization: 'org\u{9B}[0m',
         },
       ],
     },
@@ -917,12 +917,12 @@ export const CORPUS: readonly CorpusCase[] = [
           adapter: {
             at: '2026-10-09T00:10:00.000Z',
             action: 'enter-idle-form',
-            failure: 'suspend\u001b[2J refused\u009b31m',
+            failure: 'suspend\u{1B}[2J refused\u{9B}31m',
           },
         }),
         network: {
           ...INSPECTION.network,
-          reason: 'guest said\u0007 \u001b[1mbold\u001b[0m',
+          reason: 'guest said\u{7} \u{1B}[1mbold\u{1B}[0m',
         },
       },
     },

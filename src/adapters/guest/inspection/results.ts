@@ -58,7 +58,7 @@ export function settleInspectionResults(
     native,
     hub,
     ...recorded,
-    ...(storage ? { storage } : {}),
+    ...(storage && { storage }),
     probeFailures,
   };
 }

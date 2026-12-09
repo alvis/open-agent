@@ -371,7 +371,7 @@ export async function readSetupFile(
         causeVisibility: 'private',
       });
     });
-  if (!contents.length) {
+  if (contents.length === 0) {
     throw new CommandFault({
       code: 'INPUT',
       message: `Selected setup file ${JSON.stringify(path)} is empty.`,
