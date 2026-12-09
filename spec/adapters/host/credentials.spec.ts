@@ -306,21 +306,30 @@ describe('fn:saveLocalCredential', () => {
     );
   });
 
-  it('should refuse an oversized interactive keychain command before delivery', async () => {
-    await expect(
-      saveLocalCredential('sprites', 'x'.repeat(4096), {
-        consent: true,
-        allowProtectedFileFallback: false,
-      }),
-    ).rejects.toEqual(
-      expect.objectContaining({
-        code: 'PREFLIGHT',
-        message: expect.stringContaining('cannot be stored safely'),
-      }),
-    );
+  it.each([
+    { name: 'an oversized', secret: 'x'.repeat(4096) },
+    {
+      name: 'a control-character',
+      secret: 'generated\nunsafe-keychain-line',
+    },
+  ])(
+    'should refuse $name interactive keychain command before delivery',
+    async ({ secret }) => {
+      await expect(
+        saveLocalCredential('sprites', secret, {
+          consent: true,
+          allowProtectedFileFallback: false,
+        }),
+      ).rejects.toEqual(
+        expect.objectContaining({
+          code: 'PREFLIGHT',
+          message: expect.stringContaining('cannot be stored safely'),
+        }),
+      );
 
-    expect(sendLocalInput.mock.calls).toEqual([]);
-  });
+      expect(sendLocalInput.mock.calls).toEqual([]);
+    },
+  );
 
   it('should propagate a protected-file read failure rather than overwrite the store', async () => {
     await using directory = await mkdtempDisposable(

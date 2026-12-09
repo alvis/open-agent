@@ -4,6 +4,18 @@ import { humanResultDetails } from '#cli/output/details';
 
 // The inspection payload can contain incomplete observations from the guest.
 describe('fn:humanResultDetails', () => {
+  it('should describe a copied agent URL and pass any other action through unchanged', () => {
+    const described = [
+      humanResultDetails({ action: 'copy' }),
+      humanResultDetails({ action: 'open' }),
+    ];
+
+    expect(described).toEqual([
+      { action: 'Agent URL copied to clipboard' },
+      { action: 'open' },
+    ]);
+  });
+
   it('should preserve an incomplete machine size instead of inventing dimensions', () => {
     const machine = { machine: { label: 'observed', cpus: 2 } };
 
