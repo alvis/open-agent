@@ -1,0 +1,25 @@
+name: Quality
+
+# type check, unit tests and lint through presetter's quality workflow; it skips draft pull requests, so
+# ready_for_review runs the gate when a draft is promoted, and on pull requests it tests and lints only what changed
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  # a full run on main checks each merge and saves the tool cache that pull requests restore
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # the conflict gate reads pull requests
+  pull-requests: read
+
+jobs:
+  quality:
+    uses: alvis/presetter/.github/workflows/quality.yaml@v10.0.0
+    with:
+      # the unit run also collects coverage, which preset-strict holds at 100%
+      coverage-test-by: unit
+      cache-paths: |
+        .eslintcache

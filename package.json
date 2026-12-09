@@ -1,7 +1,6 @@
 {
   "name": "open-agent",
   "version": "0.0.0",
-  "private": true,
   "description": "Persistent coding workstations with your choice of machine provider, ACP agent, harnesses and network",
   "homepage": "https://github.com/alvis/open-agent#readme",
   "bugs": {
@@ -30,9 +29,10 @@
     "lint": "run lint --",
     "local": "sh -c '[ \"${1-}\" != -- ] || shift\n  d=$(mktemp -d) || exit\n  trap \"rm -rf \\\"$d\\\"\" EXIT; trap \"exit 130\" INT; trap \"exit 143\" TERM\n  pnpm -s run build >&2 &&\n  pnpm pack --out \"$d/oa.tgz\" >&2 &&\n  npm install --prefix \"$d\" --no-audit --no-fund --package-lock=false \"$d/oa.tgz\" >&2 &&\n  \"$d/node_modules/.bin/open-agent\" \"$@\"' sh",
     "prepare": "run prepare",
-    "test": "run test",
+    "release:pr": "run release:pr --",
+    "test": "run test --",
     "test:coverage": "run test:coverage --",
-    "test:e2e": "run test:e2e --",
+    "test:e2e": "run test:e2e -- --fileParallelism --maxWorkers=5 --testTimeout=5400000",
     "typecheck": "run typecheck"
   },
   "dependencies": {
@@ -45,17 +45,17 @@
     "smol-toml": "^1.9.0"
   },
   "devDependencies": {
-    "@presetter/preset-esm": "^9.1.0",
-    "@presetter/preset-react": "^9.1.0",
-    "@presetter/preset-strict": "^9.1.0",
+    "@presetter/preset-esm": "^10.0.0",
+    "@presetter/preset-react": "^10.0.0",
+    "@presetter/preset-strict": "^10.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/ws": "^8.18.2",
-    "@vitest/coverage-v8": "^4.0.0",
+    "@vitest/coverage-v8": "^5.1.0",
     "ink-testing-library": "^4.0.0",
-    "presetter": "^9.1.0",
+    "presetter": "^10.0.0",
     "typescript": "^5.9.0",
-    "vitest": "^4.0.0",
+    "vitest": "^5.1.0",
     "ws": "^8.22.0"
   },
   "packageManager": "pnpm@12.11.0",

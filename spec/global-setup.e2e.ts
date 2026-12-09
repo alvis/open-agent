@@ -15,18 +15,22 @@ import {
   connectRunAccounts,
   createMachineCleanup,
   MANUAL_CHECK,
-} from './machines/cleanup';
-import { createMachineCli, driverConfigHome, tail } from './machines/cli';
-import { E2E_NAME_PREFIX, PRODUCT, TEST_PREFIX } from './machines/identity';
-import { createRedactor } from './machines/redaction';
+} from '../e2e/machines/cleanup';
+import { createMachineCli, driverConfigHome, tail } from '../e2e/machines/cli';
+import {
+  E2E_NAME_PREFIX,
+  PRODUCT,
+  TEST_PREFIX,
+} from '../e2e/machines/identity';
+import { createRedactor } from '../e2e/machines/redaction';
 
 import type { TestProject } from 'vitest/node';
 
-import type { MachineCleanup } from './machines/cleanup';
-import type { Redactor } from './machines/redaction';
+import type { MachineCleanup } from '../e2e/machines/cleanup';
+import type { Redactor } from '../e2e/machines/redaction';
 
 declare module 'vitest' {
-  /** values e2e/setup.ts provides to every e2e spec */
+  /** values spec/global-setup.e2e.ts provides to every e2e spec */
   export interface ProvidedContext {
     /** the open-agent executable installed from this checkout's packed tarball */
     packedBin: string;
@@ -49,11 +53,11 @@ const RUN_ID_BYTES = 4;
 /** everything an interruption does, cleanup to home removal, ends within this */
 const INTERRUPT_LIMIT_MS = 10_000;
 /** what starting the child process of an interrupted run's cleanup may take */
-const CHILD_STARTUP_MS = 1_500;
+const CHILD_STARTUP_MS = 1500;
 /** the longest one `fly agent stop` may take */
-const AGENT_STOP_MS = 1_000;
+const AGENT_STOP_MS = 1000;
 /** and all of them together, after the cleanup */
-const AGENT_STOPS_MS = 2_000;
+const AGENT_STOPS_MS = 2000;
 /** exit code of a run its terminal hung up on */
 const HANGUP_EXIT_CODE = 129;
 /**

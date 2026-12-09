@@ -1,0 +1,58 @@
+name: Release
+
+# publishes open-agent to npm when a GitHub release is published on a v* tag, or again when dispatched with that tag;
+# `pnpm release:pr` opens the Release PR that bumps the version and changelog, and once it is merged into main, a
+# maintainer publishes the GitHub release v<version> on that commit, which starts this workflow; presetter's release
+# workflow publishes the tagged commit, a prerelease as a tarball on itself and a full release to npm with provenance,
+# and rewrites the release note from the changelog
+# NOTE: npm trusted publishing checks the calling workflow's file name, so register this file, release.yaml, as the
+#       package's trusted publisher
+# NOTE: no concurrency group here, as presetter's release job queues runs of one tag under release-<tag> and a group of
+#       the same name here would deadlock with it
+on:
+  release:
+    types: [published]
+  # reruns the publish of a release already published, e.g. after a partial publish; work already done is skipped
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: v* tag of a published GitHub release to publish again
+        type: string
+        required: true
+
+jobs:
+  # a release publishes only a commit main already holds, as presetter's release job checks the version but not the branch
+  on-main:
+    # the release event cannot filter by tag, so a release on any other tag skips both jobs
+    if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # full history of every branch and tag, so the tag can be traced to main
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the Tag Is on Main
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main ||
+            { echo "::error::$TAG is not on main; publish releases only from commits merged into main"; exit 1; }
+
+  release:
+    needs: on-main
+    permissions:
+      # upload the tarball of a prerelease and rewrite the release note
+      contents: write
+      # npm trusted publishing and provenance
+      id-token: write
+    uses: alvis/presetter/.github/workflows/release.yaml@v10.0.0
+    with:
+      # empty on a release event, which then publishes its own release
+      tag: ${{ inputs.tag }}
+    secrets:
+      # trusted publishing goes first; the token covers the package's first version, which trusted publishing cannot do
+      NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
