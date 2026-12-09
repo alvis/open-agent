@@ -148,4 +148,35 @@ describe('fn:foundationSteps', () => {
       }),
     );
   });
+
+  it("should install a provider's exposure program for every account with the guest programs", async () => {
+    const steps = await foundationSteps({
+      registry,
+      provider: registry.providers.sprite2,
+      profile: DISABLED_NETWORK_PROFILE,
+      release,
+      family: familyOf(release),
+      tools: [],
+      resolutions: [],
+    });
+
+    expect(
+      steps.find(
+        ({ id }) => id === 'asset:drivers/providers/sprite2/url-proxy.sh',
+      )?.apply,
+    ).toEqual({
+      argv: [
+        familyOf(release).shell,
+        '-c',
+        expect.any(String),
+        'oa-file',
+        '/opt/open-agent/drivers/providers/sprite2/url-proxy.sh',
+        '755',
+      ],
+      input: {
+        kind: 'text',
+        value: 'contents of drivers/providers/sprite2/url-proxy.sh',
+      },
+    });
+  });
 });

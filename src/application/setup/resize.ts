@@ -1,8 +1,7 @@
-import { CommandValidationError } from '#application/validation';
 import { isSameMachine, pickMachine } from '#domain/machine-sizes';
 import { CommandFault } from '#kernel/faults';
-import { InteractionExit } from '#kernel/navigation';
-import { publishStatus } from '#kernel/operation';
+
+import { consentToRestart } from './restart-consent';
 
 import type { CommandOptions } from '#application/contracts';
 import type { SuppliedSelection } from '#application/input/selection/supplied';
@@ -11,7 +10,6 @@ import type { Interaction } from '#application/ports/interaction';
 import type { MachineOffer } from '#domain/declarations';
 import type { WorkstationProfile } from '#domain/profile';
 import type { WorkstationRecord } from '#domain/workstation';
-import type { StatusUpdate } from '#kernel/status';
 
 /** what a resize needs to decide and apply */
 interface ResizeParams {
@@ -61,42 +59,16 @@ export async function resizeWhenRequested(
     return workstation;
   }
   if (provider.capabilities.resizeRestarts) {
-    await consentToRestart(params, offer);
+    await consentToRestart({
+      warning: `Resizing ${workstation.name} to ${describeMachine(offer)} restarts the machine to take effect; running sessions and processes stop`,
+      action: 'resize',
+      question: `Restart ${workstation.name} to resize it to ${describeMachine(offer)}?`,
+      options: params.options,
+      interaction: params.interaction,
+    });
   }
 
   return provider.resize(workstation, offer);
-}
-
-/**
- * warns that the resize restarts the machine and requires consent to go on
- * @param params provider, workstation and consent inputs
- * @param offer machine size the workstation moves to
- */
-async function consentToRestart(
-  params: ResizeParams,
-  offer: MachineOffer,
-): Promise<void> {
-  const { workstation, options, interaction } = params;
-  const warning: StatusUpdate = {
-    kind: 'warning',
-    message: `Resizing ${workstation.name} to ${describeMachine(offer)} restarts the machine to take effect; running sessions and processes stop`,
-  };
-  publishStatus(warning, interaction);
-  if (options.yes) {
-    return;
-  }
-  if (!interaction || options.nonInteractive) {
-    throw new CommandValidationError({
-      message: `${warning.message}; pass --yes to resize without asking`,
-    });
-  }
-  const accepted = await interaction.confirm({
-    message: `Restart ${workstation.name} to resize it to ${describeMachine(offer)}?`,
-    defaultAnswer: false,
-  });
-  if (!accepted) {
-    throw new InteractionExit('cancel');
-  }
 }
 
 /**

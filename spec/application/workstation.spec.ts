@@ -39,11 +39,13 @@ const options = { nonInteractive: true, localCredentials: false } as const;
 function withoutProviderCredentials(): void {
   vi.stubEnv('SPRITES_API_KEY', undefined);
   vi.stubEnv('FLY_API_KEY', undefined);
+  vi.stubEnv('SPRITES2_API_KEY', undefined);
 }
 
 function spriteCredential(): void {
   vi.stubEnv('SPRITES_API_KEY', TOKEN);
   vi.stubEnv('FLY_API_KEY', undefined);
+  vi.stubEnv('SPRITES2_API_KEY', undefined);
 }
 
 async function managedSprite(root: string): Promise<Sprite> {
@@ -155,7 +157,10 @@ describe('fn:runCommand', () => {
       ok: true,
       data: {
         machines: [],
-        unavailable: [{ provider: 'fly-machine', code: 'INPUT' }],
+        unavailable: [
+          { provider: 'fly-machine', code: 'INPUT' },
+          { provider: 'sprite2', code: 'INPUT' },
+        ],
       },
     });
     expect(list).toHaveBeenCalledOnce();
@@ -181,7 +186,10 @@ describe('fn:runCommand', () => {
       ok: true,
       data: {
         machines: [],
-        unavailable: [{ provider: 'fly-machine', code: 'INPUT' }],
+        unavailable: [
+          { provider: 'fly-machine', code: 'INPUT' },
+          { provider: 'sprite2', code: 'INPUT' },
+        ],
       },
     });
     expect(list).toHaveBeenCalledOnce();

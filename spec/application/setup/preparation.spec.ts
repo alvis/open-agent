@@ -265,6 +265,77 @@ describe('fn:prepareGuestSection', () => {
     await next.connection.close();
   });
 
+  it.each([
+    { restarted: true, expected: 'replacement' },
+    { restarted: undefined, expected: 'current' },
+  ])(
+    'should apply the section over the $expected session after a storage growth (restarted=$restarted)',
+    async ({ restarted, expected }) => {
+      await using directory = await mkdtempDisposable(
+        join(tmpdir(), 'open-agent-storage-preparation-'),
+      );
+      const profile: WorkstationProfile = {
+        ...DISABLED_NETWORK_PROFILE,
+        provider: 'fly-machine',
+      };
+      const original = createFilesystemSprite({
+        root: join(directory.path, 'old'),
+      });
+      const replacement = createFilesystemSprite({
+        root: join(directory.path, 'new'),
+      });
+      for (const sprite of [original, replacement]) {
+        await sprite
+          .filesystem()
+          .writeFile(ENVIRONMENT_PATH, JSON.stringify(environmentOf(profile)));
+      }
+      const target = workstationOf(original);
+      const next = workstationOf(replacement);
+      const provider = registry.providers['fly-machine'].authenticate({
+        credential: 'test-fly-credential',
+        restorableServices: [],
+      });
+      vi.spyOn(provider, 'extendStorage').mockResolvedValue({
+        sizeGb: 60,
+        needsRestart: false,
+        ...(restarted && { restarted }),
+      });
+      const close = vi.spyOn(target.connection, 'close');
+      const wired = dependenciesWith({
+        guest: {
+          ...dependencies.guest,
+          session: { connect: () => next.connection },
+        },
+      });
+
+      const prepared = await prepareGuestSection(wired, {
+        ...target,
+        provider,
+        supplied: { options: { minStorageGb: 60 } },
+        sources: { processEnv: {}, fileEnv: {}, profile: {} },
+        section: 'tools',
+        options: { nonInteractive: true, yes: true },
+        mutation: { started: false },
+      });
+
+      expect({
+        storage: prepared.context.storage,
+        replaced: prepared.context.connection === next.connection,
+        retiredCloses: close.mock.calls.length,
+      }).toEqual({
+        storage: {
+          sizeGb: 60,
+          needsRestart: false,
+          ...(restarted && { restarted }),
+        },
+        replaced: expected === 'replacement',
+        retiredCloses: expected === 'replacement' ? 1 : 0,
+      });
+      await target.connection.close();
+      await next.connection.close();
+    },
+  );
+
   it.each([false, true])(
     'should preserve persistence failures and close only a replacement session (resize=%s)',
     async (resize) => {

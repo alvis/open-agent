@@ -7,6 +7,7 @@ import type { MachineType } from '../providers';
 export const CREATE_TIMEOUT_MS: Readonly<Record<MachineType, number>> = {
   'sprite': 1_200_000,
   'fly-machine': 3_600_000,
+  'sprite2': 1_200_000,
 };
 
 /**
@@ -20,6 +21,7 @@ export const MACHINE_SIZE_FLAGS: Readonly<
 > = {
   'sprite': [],
   'fly-machine': ['--cpu', '8', '--mem', '4'],
+  'sprite2': [],
 };
 
 /**
@@ -33,6 +35,7 @@ export const SHARED_IDLE_FLAGS: Readonly<
 > = {
   'sprite': [],
   'fly-machine': ['--idle-minutes', '60'],
+  'sprite2': [],
 };
 
 /** maximum time allowed for workstation commands */
@@ -45,4 +48,4 @@ export const READ_TIMEOUT_MS = 120_000;
 export const DEVICE_TIMEOUT_MS = 60_000;
 
 /** interval between network device authorization checks */
-export const DEVICE_POLL_MS = 5_000;
+export const DEVICE_POLL_MS = 5000;

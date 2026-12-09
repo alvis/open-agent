@@ -2,6 +2,9 @@ import { hostGrowthRefusal } from '#domain/storage';
 import { CommandFault } from '#kernel/faults';
 import { publishStatus } from '#kernel/operation';
 
+import { consentToRestart } from './restart-consent';
+
+import type { CommandOptions } from '#application/contracts';
 import type { SuppliedSelection } from '#application/input/selection/supplied';
 import type {
   ProviderDriver,
@@ -18,6 +21,8 @@ interface StorageGrowthParams {
   workstation: WorkstationRecord;
   /** values the run's flags supply; the storage size comes from its flag alone */
   supplied: SuppliedSelection;
+  /** parsed setup flags, which give or refuse restart consent */
+  options: Pick<CommandOptions, 'yes' | 'nonInteractive'>;
   /** optional inline prompts, which receive the status line */
   interaction?: Interaction;
 }
@@ -53,14 +58,17 @@ export function requireGrowableStorage(
  * grows the workstation's storage to the size this run supplied, but only
  * when it supplied one, after requireGrowableStorage accepted the size. The
  * provider refuses a size below the current one, since storage never shrinks.
- * The size is a provider fact, never recorded as the profile's minimum
- * @param params provider, workstation, supplied size and status sink
+ * A provider whose growth restarts the machine is warned about first, and is
+ * not grown until the caller consents; a recorded size that already meets the
+ * request changes nothing, so it neither asks nor calls the provider. The
+ * size is a provider fact, never recorded as the profile's minimum
+ * @param params provider, workstation, supplied size, consent flags and status sink
  * @returns the size now provisioned and whether it needs a restart, or undefined when no size was supplied
  */
 export async function growStorageWhenRequested(
   params: StorageGrowthParams,
 ): Promise<StorageExtension | undefined> {
-  const { provider, workstation, supplied, interaction } = params;
+  const { provider, workstation, supplied, options, interaction } = params;
   const requestedGb = supplied.options.minStorageGb;
   if (requestedGb === undefined) {
     return undefined;
@@ -71,7 +79,22 @@ export async function growStorageWhenRequested(
       message: `Cannot grow the storage of ${workstation.name} on ${provider.displayName}: the provider cannot grow its storage on request`,
     });
   }
-  const grown = await provider.extendStorage(workstation, requestedGb);
+  const recordedGb = workstation.storageGb;
+  const unchanged =
+    recordedGb !== undefined && recordedGb >= requestedGb
+      ? { sizeGb: recordedGb, needsRestart: false }
+      : undefined;
+  if (!unchanged && provider.capabilities.storage.growthRestarts) {
+    await consentToRestart({
+      warning: `Growing the storage of ${workstation.name} to ${String(requestedGb)} GB restarts the machine to take effect; running sessions and processes stop`,
+      action: 'grow storage',
+      question: `Restart ${workstation.name} to grow its storage to ${String(requestedGb)} GB?`,
+      options,
+      interaction,
+    });
+  }
+  const grown =
+    unchanged ?? (await provider.extendStorage(workstation, requestedGb));
   if (grown.sizeGb > requestedGb) {
     throw new CommandFault({
       code: 'INPUT',

@@ -33,11 +33,11 @@ const pendingConnection =
 const FLUSH_WAIT_MARKER = '[SAF05:FLUSH_WAIT]';
 const heldFlush =
   'data:text/javascript,' +
-  encodeURIComponent(`
+  encodeURIComponent(String.raw`
     const write = process.stdout.write.bind(process.stdout);
     process.stdout.write = (chunk, encoding, callback) => {
       if (chunk !== '') return write(chunk, encoding, callback);
-      write('${FLUSH_WAIT_MARKER}\\n');
+      write('${FLUSH_WAIT_MARKER}\n');
       const done = typeof encoding === 'function' ? encoding : callback;
       setTimeout(() => done?.(), 1000);
       return true;
@@ -51,17 +51,17 @@ const ABORTED_FETCH_MARKER = '[SAF05:FETCH_ABORTED]';
  */
 const hangingFetch =
   'data:text/javascript,' +
-  encodeURIComponent(`
+  encodeURIComponent(String.raw`
     const fetchLocal = globalThis.fetch;
     globalThis.fetch = (input, init) => {
       const url = new URL(input?.url ?? String(input));
       if (['data:', 'blob:', 'file:'].includes(url.protocol)) return fetchLocal(input, init);
-      process.stderr.write('${HANGING_FETCH_MARKER}\\n');
+      process.stderr.write('${HANGING_FETCH_MARKER}\n');
       const socket = setInterval(() => undefined, 60_000);
       return new Promise((_, reject) =>
         init?.signal?.addEventListener('abort', () => {
           clearInterval(socket);
-          process.stderr.write('${ABORTED_FETCH_MARKER}\\n');
+          process.stderr.write('${ABORTED_FETCH_MARKER}\n');
           reject(init.signal.reason);
         }, { once: true }),
       );
@@ -141,10 +141,12 @@ async function waitForOutput(
     );
     stream?.on('data', (chunk: Buffer | string) => {
       seen += chunk.toString();
-      if (seen.includes(marker)) {
-        clearTimeout(timer);
-        resolve();
+      if (!seen.includes(marker)) {
+        return;
       }
+
+      clearTimeout(timer);
+      resolve();
     });
   });
 }
@@ -1176,7 +1178,7 @@ describe('installed CLI', () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('--provider PROVIDER');
-      expect(result.stdout).toContain('sprite, fly-machine');
+      expect(result.stdout).toContain('sprite, fly-machine, sprite2');
       expect(result.stdout).toContain('--provider-token-source belongs to');
     },
   );
@@ -1210,6 +1212,7 @@ describe('installed CLI', () => {
         details: [
           expect.stringMatching(/^fly-machine: .*is not a Fly API token/u),
           'sprite: workstation status unknown, no Sprites API token was found; supply one in SPRITES_API_KEY, or with --provider sprite --provider-token-source, to list its workstations',
+          'sprite2: workstation status unknown, no Sprites 2 API key was found; supply one in SPRITES2_API_KEY, or with --provider sprite2 --provider-token-source, to list its workstations',
         ],
       },
     });
@@ -1735,7 +1738,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1750,7 +1753,7 @@ describe('installed CLI', () => {
       execa(
         execPath,
         ['--import', pendingConnection, packedBin, '--json', '--help'],
-        { cwd, env, extendEnv: false, reject: false, timeout: 2_000 },
+        { cwd, env, extendEnv: false, reject: false, timeout: 2000 },
       ),
     );
 
@@ -1786,7 +1789,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1828,7 +1831,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1868,7 +1871,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1909,7 +1912,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1936,7 +1939,7 @@ describe('installed CLI', () => {
     const emitUrl = pathToFileURL(
       join(packageRoot, 'lib/cli/emission.js'),
     ).href;
-    const source = `
+    const source = String.raw`
       import { emitResult } from ${JSON.stringify(emitUrl)};
       let writeErrors = 0;
       process.stdout.on('error', () => { writeErrors += 1; });
@@ -1946,7 +1949,7 @@ describe('installed CLI', () => {
         } }, { json: true });
         setTimeout(() => process.stderr.write(JSON.stringify({
           exitCode: process.exitCode, writeErrors
-        }) + '\\n'), 30);
+        }) + '\n'), 30);
       });
     `;
     const result = await withIsolatedCli(async (cwd, env) => {
@@ -1986,7 +1989,7 @@ describe('installed CLI', () => {
           '--harness',
           'invalid-two',
         ],
-        { cwd, env, extendEnv: false, reject: false, timeout: 2_000 },
+        { cwd, env, extendEnv: false, reject: false, timeout: 2000 },
       ),
     );
 
@@ -2022,7 +2025,7 @@ describe('installed CLI', () => {
           env,
           extendEnv: false,
           reject: false,
-          timeout: 2_000,
+          timeout: 2000,
         },
       );
     });
@@ -2050,7 +2053,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2086,7 +2089,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2103,7 +2106,7 @@ describe('installed CLI', () => {
           env,
           extendEnv: false,
           reject: false,
-          timeout: 2_000,
+          timeout: 2000,
         }),
         execa(
           packedBin,
@@ -2113,7 +2116,7 @@ describe('installed CLI', () => {
             env,
             extendEnv: false,
             reject: false,
-            timeout: 2_000,
+            timeout: 2000,
           },
         ),
       ]),
@@ -2147,7 +2150,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2348,7 +2351,7 @@ describe('installed CLI', () => {
       });
 
       expect(result.exit.exitCode).toBe(130);
-      expect(result.elapsedMs).toBeLessThan(2_000);
+      expect(result.elapsedMs).toBeLessThan(2000);
       expect(result.exit.stderr).toContain(ABORTED_FETCH_MARKER);
       expect(result.exit.stdout.trim().split('\n')).toHaveLength(1);
       expect(JSON.parse(result.exit.stdout)).toMatchObject({
