@@ -39,9 +39,9 @@ interface BootHookStepParams {
 /** a boot restores accounts and packages from the volume within seconds; the first create's apt work is the slowest */
 const BOOT_WAIT_MS = 180_000;
 
-const BOOT_POLL_MS = 1_000;
+const BOOT_POLL_MS = 1000;
 
-const MILLISECONDS_PER_SECOND = 1_000;
+const MILLISECONDS_PER_SECOND = 1000;
 
 const BOOT_PROBE_SECONDS = 10;
 
@@ -66,13 +66,16 @@ const SEPARATOR = '--- open-agent boot log ---';
 /** longest the probe may take, short enough for the REST exec endpoint */
 const REPORT_TIMEOUT_MS = 30_000;
 
+/** every result boot-status.json may record */
+const BOOT_STATUSES: ReadonlySet<unknown> = new Set(['ok', 'failed', 'halted']);
+
 /**
  * prints boot-status.json, the separator, then the hook's latest own lines
  * of boot.log; either file may be missing before the first boot recorded it
  */
 const REPORT_PROBE = [
   'cat "$1" 2>/dev/null',
-  'printf "\\n%s\\n" "$3"',
+  String.raw`printf "\n%s\n" "$3"`,
   `grep -F -- "$4" "$2" 2>/dev/null | tail -n ${String(LOG_LINES)}`,
   'exit 0',
 ].join('\n');
@@ -290,13 +293,12 @@ async function readBootState(
     if ((result.exitCode ?? 0) !== 0) {
       return 'pending';
     }
-    const [ready = '', bootId = ''] = result.stdout.trim().split('\n');
-    const [readyId, status] = ready.trim().split(' ');
-    if (readyId !== bootId.trim()) {
-      return 'pending';
-    }
+    const [ready = '', bootId = ''] = result.stdout.trim().split('\n', 2);
+    const [readyId, status] = ready.trim().split(' ', 2);
 
-    return READY_STATES.get(status ?? '') ?? 'failed';
+    return readyId !== bootId.trim()
+      ? 'pending'
+      : (READY_STATES.get(status ?? '') ?? 'failed');
   } catch (exception) {
     if ((exception as ProviderFault).code === 'authentication') {
       throw exception;
@@ -360,17 +362,11 @@ function parseBootStatus(text: string): Omit<BootReport, 'log'> {
   const steps = isRecord(value.steps) ? value.steps : {};
 
   return {
-    ...(value.status === 'ok' ||
-    value.status === 'failed' ||
-    value.status === 'halted'
-      ? { status: value.status }
-      : {}),
-    ...(typeof value.startedAt === 'string'
-      ? { startedAt: value.startedAt }
-      : {}),
-    ...(typeof value.durationMs === 'number'
-      ? { durationMs: value.durationMs }
-      : {}),
+    ...(isBootStatus(value.status) && { status: value.status }),
+    ...(typeof value.startedAt === 'string' && { startedAt: value.startedAt }),
+    ...(typeof value.durationMs === 'number' && {
+      durationMs: value.durationMs,
+    }),
     unsuccessfulSteps: Object.fromEntries(
       Object.entries(steps).flatMap(([name, step]) =>
         isRecord(step) &&
@@ -381,6 +377,17 @@ function parseBootStatus(text: string): Omit<BootReport, 'log'> {
       ),
     ),
   };
+}
+
+/**
+ * tells whether a recorded value is a boot result
+ * @param value the `status` field of boot-status.json
+ * @returns true when the value is `ok`, `failed` or `halted`
+ */
+function isBootStatus(
+  value: unknown,
+): value is NonNullable<BootReport['status']> {
+  return BOOT_STATUSES.has(value);
 }
 
 /**

@@ -47,10 +47,10 @@ export async function applyExposure(params: ExposureParams): Promise<void> {
       message: `Fly machine of ${app} declares no auto-starting service for port ${port}`,
     });
   }
-  if (!assigned.some(({ type }) => type === 'v6')) {
+  if (assigned.every(({ type }) => type !== 'v6')) {
     await api.assignIp(app, 'v6');
   }
-  if (!assigned.some(({ type }) => type === 'shared_v4')) {
+  if (assigned.every(({ type }) => type !== 'shared_v4')) {
     await api.assignIp(app, 'shared_v4');
   }
 }

@@ -87,7 +87,7 @@ async function trustOwnedHooks(
     await request('hooks/list', { cwds: [HOME] }),
     expected,
   );
-  if (!after.every((hook) => hook.enabled && hook.trustStatus === 'trusted')) {
+  if (after.some((hook) => !(hook.enabled && hook.trustStatus === 'trusted'))) {
     throw new Error('Manager-owned Codex hooks remain disabled or untrusted');
   }
 }

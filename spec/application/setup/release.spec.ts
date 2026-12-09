@@ -262,7 +262,9 @@ function recordingInteraction(): {
       multiselect: refuse,
       confirm: async () => true,
       progress: () => undefined,
-      status: (update) => statuses.push(update),
+      status: (update) => {
+        statuses.push(update);
+      },
     },
   };
 }

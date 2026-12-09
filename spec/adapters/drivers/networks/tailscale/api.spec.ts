@@ -41,11 +41,10 @@ const http = {
     if (path.endsWith('/keys')) {
       return Response.json({ key: 'enrollment-key' });
     }
-    if (options?.method === 'DELETE') {
-      return new Response(null, { status: 204 });
-    }
 
-    return Response.json({ devices });
+    return options?.method === 'DELETE'
+      ? new Response(null, { status: 204 })
+      : Response.json({ devices });
   }),
 } satisfies Partial<typeof globalThis>;
 

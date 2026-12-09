@@ -83,9 +83,9 @@ describe('cl:GuestLineProcess', () => {
       const process = new MemoryProcess(true);
       const reader = openReader(process);
       const written: string[] = [];
-      process.stdin.on('data', (chunk: Buffer) =>
-        written.push(chunk.toString()),
-      );
+      process.stdin.on('data', (chunk: Buffer) => {
+        written.push(chunk.toString());
+      });
 
       await fail(process);
       reader.send({ ignored: true });
@@ -112,7 +112,7 @@ describe('cl:GuestLineProcess', () => {
     const reader = openReader(process);
 
     const closing = reader.close();
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(2000);
     await closing;
 
     expect(process.kill.mock.calls).toEqual([[]]);

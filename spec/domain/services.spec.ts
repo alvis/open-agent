@@ -113,11 +113,11 @@ describe('fn:staleServices', () => {
     needs: [],
   };
   const STARTED = '2026-11-01T10:00:00Z';
-  const running = (name: string, startedAt = STARTED) => ({
+  const running = (name: string) => ({
     name,
     status: 'running' as const,
     needs: [],
-    startedAt,
+    startedAt: STARTED,
   });
 
   it('should name each running service a tool it runs on was installed for after it started', () => {

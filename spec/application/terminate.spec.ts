@@ -506,7 +506,9 @@ describe('fn:terminateWorkstation', () => {
     const stages: StageEvent[] = [];
     const operation = new OperationContext({
       signal: new AbortController().signal,
-      onStage: (event) => stages.push(event),
+      onStage: (event) => {
+        stages.push(event);
+      },
     });
 
     const result = await withOperation(operation, async () =>
@@ -678,7 +680,7 @@ describe('fn:terminateWorkstation', () => {
       await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
       await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
         ...environment,
-        ...(networkIdentity ? { networkIdentity } : {}),
+        ...(networkIdentity && { networkIdentity }),
       });
       const controller = new AbortController();
       const operation = new OperationContext({

@@ -37,9 +37,7 @@ export async function resolveGitIdentity(
     return undefined;
   }
   const get = (key: string): string | undefined =>
-    [sources.fileEnv[key], sources.processEnv[key]].find((value) =>
-      Boolean(value),
-    );
+    [sources.fileEnv[key], sources.processEnv[key]].find(Boolean);
   const prompt = options.nonInteractive ? undefined : interaction;
   const local = await localGitIdentity(
     dependencies,
@@ -207,9 +205,7 @@ async function confirmMissingIdentity(
   message: string,
   interaction?: Interaction,
 ): Promise<string | undefined> {
-  if (value || !interaction) {
-    return value;
-  }
-
-  return interaction.input({ message, required: true });
+  return value || !interaction
+    ? value
+    : interaction.input({ message, required: true });
 }

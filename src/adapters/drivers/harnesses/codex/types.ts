@@ -24,11 +24,11 @@ export interface CodexManagedValues {
   modelProvider: string;
   /** provider display name */
   providerName: string;
-  /** provider base URL */
+  /** versioned CLIProxyAPI endpoint Codex sends requests to, its `base_url` */
   providerBaseUrl: string;
-  /** provider wire API */
+  /** request protocol Codex speaks to CLIProxyAPI, its `wire_api` */
   providerWireApi: string;
-  /** URL of the provider's model catalog */
+  /** CLIProxyAPI endpoint listing the models Codex may choose, its `model_catalog_url` */
   providerModelCatalogUrl: string;
   /** command that prints the provider credential */
   authCommand: string;

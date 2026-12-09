@@ -147,11 +147,13 @@ export function installedPlugins(
   );
   if (
     !Array.isArray(entries) ||
-    !entries.every(
+    entries.some(
       (entry: unknown) =>
-        isRecord(entry) &&
-        typeof entry[inventory.pluginIdKey] === 'string' &&
-        typeof entry.enabled === 'boolean',
+        !(
+          isRecord(entry) &&
+          typeof entry[inventory.pluginIdKey] === 'string' &&
+          typeof entry.enabled === 'boolean'
+        ),
     )
   ) {
     throw new CommandFault({

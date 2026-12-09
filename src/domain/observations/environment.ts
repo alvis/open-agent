@@ -20,7 +20,7 @@ export type EnvironmentSetupState = 'ready' | 'incomplete';
 
 /** one installed tool and the source setup resolved for it */
 export interface EnvironmentTool {
-  /** tool name */
+  /** catalog identifier of the tool */
   name: string;
   /** whether setup refuses without it */
   required: boolean;
@@ -38,7 +38,7 @@ export interface EnvironmentTool {
 
 /** an optional tool setup skipped since no source of it is usable */
 export interface SkippedTool {
-  /** tool name */
+  /** catalog identifier of the tool */
   name: string;
   /** why no source is usable */
   reason: string;
@@ -137,7 +137,7 @@ export interface GuestEnvironment {
     /** optional tools with no usable source */
     skipped: readonly SkippedTool[];
   };
-  /** the guest's OS */
+  /** facts about the guest's operating system the updater reads */
   os: {
     /** family whose library and update fragment the updater sources */
     family: OsFamilyId;

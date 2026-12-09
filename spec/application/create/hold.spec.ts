@@ -7,7 +7,7 @@ import { OperationContext, withOperation } from '#kernel/operation';
 
 import type { GuestChannel } from '#application/ports/guest-channel';
 
-const SECOND = 1_000;
+const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
 /**

@@ -166,7 +166,7 @@ export async function listWorkstations(
 async function listProvider(
   dependencies: Pick<ApplicationDependencies, 'registry' | 'guest'>,
   entry: ProviderAvailability,
-): Promise<{ machines: ListData['machines'] } | UnavailableProvider> {
+): Promise<UnavailableProvider | { machines: ListData['machines'] }> {
   if ('reason' in entry) {
     return { provider: entry.id, code: entry.code, reason: entry.reason };
   }
@@ -238,23 +238,19 @@ export async function showWorkstation(
         workstation,
         pairing ? new PairingSecret({ token: pairing.token }) : undefined,
       ),
-      ...(inspected
-        ? {
-            inspection: {
-              ...inspected,
-              readiness: assessReadiness(dependencies, inspected),
-            },
-          }
-        : {}),
-      ...(pairing
-        ? {
-            pairing: {
-              status: 'created' as const,
-              expiresAt: pairing.expiresAt,
-              token: new PairingSecret({ token: pairing.token }),
-            },
-          }
-        : {}),
+      ...(inspected && {
+        inspection: {
+          ...inspected,
+          readiness: assessReadiness(dependencies, inspected),
+        },
+      }),
+      ...(pairing && {
+        pairing: {
+          status: 'created' as const,
+          expiresAt: pairing.expiresAt,
+          token: new PairingSecret({ token: pairing.token }),
+        },
+      }),
     },
   };
 }

@@ -67,7 +67,7 @@ function toolChange(value: JsonValue): JsonValue {
   }
   const { from, to, ...outcome } = value;
   const [before, after] = [from, to].map((version) =>
-    typeof version === 'string' ? version.split('\n')[0] : undefined,
+    typeof version === 'string' ? version.split('\n', 1)[0] : undefined,
   );
   const version =
     before === undefined || before === after
@@ -258,7 +258,7 @@ function installedTools(
       const { name, to } = asRecord(entry);
 
       return typeof name === 'string' && typeof to === 'string'
-        ? [[name, to.split('\n')[0]] as const]
+        ? [[name, to.split('\n', 1)[0]] as const]
         : [];
     }),
   );
@@ -302,7 +302,7 @@ function failedTools(value: JsonValue | undefined): string[] | undefined {
   const failed = (Array.isArray(value) ? value : []).flatMap((entry) => {
     const { name, outcome } = asRecord(entry);
 
-    return typeof name === 'string' && outcome === 'failed' ? [name] : [];
+    return typeof name === 'string' && outcome === 'failed' ? name : [];
   });
 
   return failed.length === 0 ? undefined : failed;

@@ -20,9 +20,9 @@ for fd in 6 7; do test ! -e "/dev/fd/$fd" || fds="$fds$fd"; done
 printf 'fds %s\\n' "\${fds:--}" >>"$state/descriptors"`;
 
 /** a df that answers from the measure in its state directory, or fails without one */
-const FAKE_DF = `#!/bin/sh
+const FAKE_DF = String.raw`#!/bin/sh
 state=$(dirname "$0")
-printf 'df %s\\n' "$*" >>"$state/calls"
+printf 'df %s\n' "$*" >>"$state/calls"
 ${LOCK_FDS}
 test -e "$state/measure" || exit 1
 echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
@@ -30,19 +30,19 @@ cat "$state/measure"
 `;
 
 /** a timeout that logs its limits and runs the command without one */
-const FAKE_TIMEOUT = `#!/bin/sh
+const FAKE_TIMEOUT = String.raw`#!/bin/sh
 state=$(dirname "$0")
-printf 'timeout %s\\n' "$*" >>"$state/calls"
+printf 'timeout %s\n' "$*" >>"$state/calls"
 test "$1" != -k || shift 2
 shift
 exec "$@"
 `;
 
 /** a flock that takes a lock unless its state directory marks the descriptor held */
-const FAKE_FLOCK = `#!/bin/sh
+const FAKE_FLOCK = String.raw`#!/bin/sh
 state=$(dirname "$0")
 for fd; do :; done
-printf 'flock %s\\n' "$*" >>"$state/calls"
+printf 'flock %s\n' "$*" >>"$state/calls"
 test ! -e "$state/held-$fd"
 `;
 
@@ -95,7 +95,7 @@ export interface StorageScenario {
   storagePath?: string;
   /** the filesystem df reports; absent makes df fail */
   measure?: StorageMeasure;
-  /** the storage adapter */
+  /** how the provider's storage script answers and where it is installed */
   adapter?: StorageAdapterScenario;
   /** the id the watcher runs as, the test's own when absent */
   uid?: number;
@@ -217,7 +217,7 @@ async function governorSource(names: readonly string[]): Promise<string> {
     extract(/^OA_IDLE_JQ_DEFS=\$\(\n[\s\S]*?\n\)\n/m, 'OA_IDLE_JQ_DEFS'),
     ...names.map((name) =>
       extract(
-        new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm'),
+        new RegExp(String.raw`^${name}\(\) \{\n[\s\S]*?\n\}\n`, 'm'),
         name,
       ),
     ),
@@ -299,8 +299,8 @@ async function setUpAdapter(
   await mkdir(dirname(real), { recursive: true });
   await writeFile(
     real,
-    `state='${state}'
-printf 'adapter %s\\n' "$*" >>"$state/calls"
+    String.raw`state='${state}'
+printf 'adapter %s\n' "$*" >>"$state/calls"
 ${LOCK_FDS}
 if test "$1" = storage-size; then
   cat "$state/size"
@@ -341,7 +341,7 @@ async function setUpWatcher(
     writeFile(
       join(root, 'environment.json'),
       JSON.stringify({
-        ...(scenario.policy === undefined ? {} : { storage: scenario.policy }),
+        ...(scenario.policy !== undefined && { storage: scenario.policy }),
         provider: { storagePath, storageAdapter: target },
       }),
     ),
@@ -422,12 +422,10 @@ done`,
           .map((call) => call.slice('adapter '.length)),
         descriptors: await lines(join(state, 'descriptors')),
         stateText,
-        ...(stateText
-          ? {
-              state: parseState(stateText),
-              stateMode: (await stat(path)).mode & 0o777,
-            }
-          : {}),
+        ...(stateText && {
+          state: parseState(stateText),
+          stateMode: (await stat(path)).mode & 0o777,
+        }),
         log: stdout.split('\n').filter((line) => line !== ''),
         notes: await lines(join(root, 'work/notes')),
       };
@@ -523,10 +521,10 @@ oa_idle_event ${scenario.action} --source claude --session -`,
     async (_root, state) =>
       (await lines(join(state, 'calls'))).flatMap((call) => {
         if (call.startsWith('adapter ')) {
-          return [call.slice('adapter '.length)];
+          return call.slice('adapter '.length);
         }
 
-        return call === 'record' ? [call] : [];
+        return call === 'record' ? call : [];
       }),
   );
 }

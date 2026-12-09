@@ -43,7 +43,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** base64 characters per here-document line */
 const BASE64_LINE_LENGTH = 76;
 /** closes a single-quoted word, emits an escaped quote and reopens it */
-const ESCAPED_QUOTE = "'\\''";
+const ESCAPED_QUOTE = String.raw`'\''`;
 /** a portable environment variable name */
 const VARIABLE_NAME = /^[A-Za-z_]\w*$/u;
 /** seconds the orphaned process group gets between its TERM and its KILL */
@@ -75,7 +75,7 @@ exit $?`;
  * replaced atomically; and the status line written after a command's output
  * on both streams
  */
-export const SESSION_HELPERS = `oa_session_started() {
+export const SESSION_HELPERS = String.raw`oa_session_started() {
   sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d ' ' -f 20
 }
 oa_session_grouped() {
@@ -87,12 +87,12 @@ oa_session_grouped() {
   fi
 }
 oa_session_record() {
-  printf '%s %s %s %s\\n' "$$" "$oa_session_self" "$1" "$2" > "$oa_session_pids.new" &&
+  printf '%s %s %s %s\n' "$$" "$oa_session_self" "$1" "$2" > "$oa_session_pids.new" &&
     mv -f "$oa_session_pids.new" "$oa_session_pids"
 }
 oa_session_report() {
-  printf '\\n%s%d\\n' "$1" "$2"
-  printf '\\n%s%d\\n' "$1" "$2" >&2
+  printf '\n%s%d\n' "$1" "$2"
+  printf '\n%s%d\n' "$1" "$2" >&2
 }
 `;
 
@@ -116,7 +116,7 @@ export function quoteWord(word: string): string {
     throw new Error('A session word cannot contain a NUL byte');
   }
 
-  return `'${word.replaceAll("'", ESCAPED_QUOTE)}'`;
+  return `'${word.replaceAll("'", () => ESCAPED_QUOTE)}'`;
 }
 
 /**
@@ -208,9 +208,9 @@ printf 'pid:%s\\n' "$$"`;
 
 /** what {@link commandScript} needs beside the command */
 interface CommandFrame {
-  /** the command */
+  /** argv, account, input, environment and time limit of the run */
   command: SessionCommand;
-  /** the command's marker */
+  /** unguessable token the command's status line carries */
   marker: string;
   /** program prefix that runs the command as its account; empty for root */
   runAs: readonly string[];

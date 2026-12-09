@@ -337,7 +337,7 @@ function failedProcess(
   args: string[],
 ): SpriteCommand {
   const command = new SpriteCommand(sprite, file, args);
-  process.nextTick(() =>
+  queueMicrotask(() =>
     command.emit(
       'error',
       new Error(`Unexpected SDK spawn: ${file} ${args.join(' ')}`),
@@ -362,7 +362,7 @@ export function writtenPaths(sprite: Sprite): string[] {
       programArguments(command, HOME_FILES_NAME) ?? [];
     const path = rootPath ?? (operation === 'write' ? homePath : undefined);
 
-    return path === undefined ? [] : [path];
+    return path ?? [];
   });
 }
 
@@ -420,14 +420,14 @@ async function emulateGuestFiles(
     return emulateFileStep(root, {
       install: command[2]?.startsWith(FILE_INSTALL_START) ?? false,
       path: filePath,
-      mode: parseInt(fileMode, OCTAL),
+      mode: Number.parseInt(fileMode, OCTAL),
       contents: String(input ?? ''),
     });
   }
   if (writePath !== undefined && writeMode !== undefined) {
     await mkdir(join(root, dirname(writePath)), { recursive: true });
     await writeFile(join(root, writePath), input ?? '');
-    await chmod(join(root, writePath), parseInt(writeMode, OCTAL));
+    await chmod(join(root, writePath), Number.parseInt(writeMode, OCTAL));
 
     return succeeded();
   }
@@ -467,16 +467,13 @@ async function emulateStartupRead(
     return undefined;
   }
   const target = join(root, path);
-  if (
-    await lstat(target).then(
-      (entry) => entry.isSymbolicLink(),
-      () => false,
-    )
-  ) {
-    return { stdout: '', stderr: '', exitCode: LINKED_STATUS };
-  }
 
-  return succeeded(await readFile(target, 'utf8').catch(() => ''));
+  return (await lstat(target).then(
+    (entry) => entry.isSymbolicLink(),
+    () => false,
+  ))
+    ? { stdout: '', stderr: '', exitCode: LINKED_STATUS }
+    : succeeded(await readFile(target, 'utf8').catch(() => ''));
 }
 
 /**

@@ -89,11 +89,10 @@ function successRecovery(
     machineId: machine.id,
     setupIncomplete: machine.setup === 'incomplete' ? true : undefined,
     outcome: 'unknown',
-    details:
+    details: [
       result.command === 'terminate'
-        ? ['Workstation deleted; verify network cleanup before retrying.']
-        : [
-            `Inspect: open-agent show ${JSON.stringify(machine.name)} --inspect`,
-          ],
+        ? 'Workstation deleted; verify network cleanup before retrying.'
+        : `Inspect: open-agent show ${JSON.stringify(machine.name)} --inspect`,
+    ],
   };
 }

@@ -170,7 +170,7 @@ async function request(
  */
 function names(value: unknown): string[] {
   if (!Array.isArray(value)) {
-    throw new Error('Claude initialization omitted discovery evidence');
+    throw new TypeError('Claude initialization omitted discovery evidence');
   }
 
   return value.map((entry: unknown) => {

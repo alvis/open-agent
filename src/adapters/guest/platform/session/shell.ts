@@ -315,7 +315,7 @@ export class ShellSession implements GuestSession {
    * explains a shell that exited: before its first status line the shell
    * could not start, which no retry mends; afterwards the session is lost
    * @param code the shell's exit status
-   * @returns the failure
+   * @returns a transport fault once the shell reported, otherwise a preflight fault carrying its diagnostic
    */
   #exitFailure(code: number): Error {
     if (this.#hasReported) {
@@ -330,7 +330,7 @@ export class ShellSession implements GuestSession {
     return new CommandFault({
       code: 'PREFLIGHT',
       message: `The guest could not start ${this.#family.shell} as root (status ${code})`,
-      ...(diagnostic ? { details: [diagnostic] } : {}),
+      ...(diagnostic && { details: [diagnostic] }),
     });
   }
 }

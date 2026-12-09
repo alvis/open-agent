@@ -59,7 +59,7 @@ export function redact(
   }
   const pattern = new RegExp(
     values
-      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`))
       .join('|'),
     'gu',
   );

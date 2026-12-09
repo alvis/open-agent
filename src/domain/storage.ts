@@ -154,11 +154,10 @@ export function hostGrowthRefusal(
   if (!Number.isSafeInteger(requestedGb) || requestedGb < 1) {
     return 'storage must be a whole number of GB of at least 1';
   }
-  if (requestedGb > storage.maxGb) {
-    return `storage of ${String(requestedGb)} GB is more than the provider allows: at most ${String(storage.maxGb)} GB`;
-  }
 
-  return undefined;
+  return requestedGb > storage.maxGb
+    ? `storage of ${String(requestedGb)} GB is more than the provider allows: at most ${String(storage.maxGb)} GB`
+    : undefined;
 }
 
 /**
@@ -318,9 +317,8 @@ export function storageDeclarationProblem(
   if (new Set(growth).size !== growth.length) {
     return `storage growth mechanisms repeat: ${growth.join(', ')}`;
   }
-  if (growth.includes('guest-extend') && !declaration.storageAsset) {
-    return 'guest-extend storage growth needs a storage adapter (storageAsset)';
-  }
 
-  return undefined;
+  return growth.includes('guest-extend') && !declaration.storageAsset
+    ? 'guest-extend storage growth needs a storage adapter (storageAsset)'
+    : undefined;
 }

@@ -256,9 +256,9 @@ function serviceRequest(definition: ServiceDefinition): ServiceRequest {
       definition.arguments,
     ),
     needs: [...definition.needs],
-    ...(definition.httpPort === undefined
-      ? {}
-      : { httpPort: definition.httpPort }),
+    ...(definition.httpPort !== undefined && {
+      httpPort: definition.httpPort,
+    }),
   };
 }
 

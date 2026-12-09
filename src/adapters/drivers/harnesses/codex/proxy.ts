@@ -104,7 +104,7 @@ function managedValues(proxy: ProxyRoute): CodexManagedValues {
     providerModelCatalogUrl: endpoints.models,
     authCommand: '/usr/bin/cat',
     authArgs: [CODEX_TOKEN],
-    authTimeoutMs: 5_000,
+    authTimeoutMs: 5000,
     modelDiscovery: true,
     tokenFile: `${proxy.apiKey}\n`,
   };

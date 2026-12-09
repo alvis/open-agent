@@ -18,7 +18,10 @@ const RECORDED = {
 
 describe('fn:settleInspectionResults', () => {
   it('should retain recorded identity and identify every unavailable probe without a diagnostic', () => {
-    const rejected = { status: 'rejected', reason: new Error('') } as const;
+    const rejected = {
+      status: 'rejected',
+      reason: Object.assign(new Error('no diagnostic'), { message: '' }),
+    } as const;
 
     const result = settleInspectionResults(RECORDED, [
       rejected,

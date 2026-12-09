@@ -28,7 +28,7 @@ describe('fn:promptCreatePluginOptions', () => {
         { waitFor: 'Claude native plugin identity', input: 'selected@market' },
         { waitFor: 'selected@market', input: '\r' },
         { waitFor: 'Claude plugin choices', input: '\r' },
-        { waitFor: 'Claude marketplace source/ref', input: '\u001b' },
+        { waitFor: 'Claude marketplace source/ref', input: '\u{1B}' },
         { waitFor: 'Claude plugin choices', input: 'Done' },
         { waitFor: 'Search: Done', input: '\r' },
       ],

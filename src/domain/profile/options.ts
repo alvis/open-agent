@@ -9,7 +9,7 @@ import type { ProfileOptions, ProfileViolation } from '../profile';
 
 /** a whole-number option's bound */
 interface OptionBound {
-  /** option key */
+  /** field of the profile options that is checked */
   key: keyof ProfileOptions;
   /** how the caller names the option */
   label: string;
@@ -119,7 +119,7 @@ export function optionViolations({
         ]
       : []),
     ...(options.isProxyEnabled &&
-    !harnesses.some((id) => declarations.harnesses[id].supportsProxy)
+    harnesses.every((id) => !declarations.harnesses[id].supportsProxy)
       ? [
           {
             code: 'undeclared-capability' as const,

@@ -194,7 +194,7 @@ export interface ProviderDriver<
    * guest with it, which setup runs before any package step; absent when the
    * provider declares no boot hook
    * @param needs ids of the steps installing the libraries the hook sources
-   * @returns the boot hook step
+   * @returns a setup step that installs the hook and prepares the guest with it
    */
   bootHookStep?(needs: readonly string[]): Promise<SetupStep>;
   /**
@@ -548,7 +548,7 @@ export interface NetworkDriver<
   ): Promise<NetworkExitNode>;
   /**
    * creates the single-use enrolment credential from the management credential
-   * @param management management credential
+   * @param management API key of the network provider and the account it manages
    * @returns enrolment credential
    */
   issueCredential(management: NetworkManagement): Promise<string>;

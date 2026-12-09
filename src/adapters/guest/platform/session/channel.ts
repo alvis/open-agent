@@ -37,10 +37,10 @@ export function sessionGuest(
       argv: [command.program, ...command.arguments],
       account: command.account ?? 'root',
       timeoutMs: command.timeoutMs ?? DEFAULT_LIMIT_MS,
-      ...(command.environment ? { environment: command.environment } : {}),
-      ...(command.input === undefined
-        ? {}
-        : { input: { kind: 'text', value: command.input } }),
+      ...(command.environment && { environment: command.environment }),
+      ...(command.input !== undefined && {
+        input: { kind: 'text', value: command.input },
+      }),
     });
 
   return {
@@ -85,7 +85,7 @@ export async function runSessionCommand(
     argv: [command.program, ...command.arguments],
     account: command.account ?? 'root',
     timeoutMs: command.timeoutMs ?? DEFAULT_LIMIT_MS,
-    ...(command.environment ? { environment: command.environment } : {}),
+    ...(command.environment && { environment: command.environment }),
     input,
   });
 }

@@ -126,15 +126,13 @@ export function machineSpec(params: MachineSpecParams): MachineSpec {
     rootfs: 'always',
     volume: params.volume,
     mountPath: VOLUME_PATH,
-    ...(policy.state === 'on'
-      ? {
-          autoExtend: {
-            thresholdPercent: policy.thresholdPercent,
-            stepGb: policy.stepGb,
-            limitGb: policy.limitGb,
-          },
-        }
-      : {}),
+    ...(policy.state === 'on' && {
+      autoExtend: {
+        thresholdPercent: policy.thresholdPercent,
+        stepGb: policy.stepGb,
+        limitGb: policy.limitGb,
+      },
+    }),
     port: params.port,
     metadata: params.metadata,
   };
@@ -207,12 +205,10 @@ function wireMount(spec: MachineSpec): Record<string, unknown> {
   return {
     volume: spec.volume,
     path: spec.mountPath,
-    ...(autoExtend
-      ? {
-          extend_threshold_percent: autoExtend.thresholdPercent,
-          add_size_gb: autoExtend.stepGb,
-          size_gb_limit: autoExtend.limitGb,
-        }
-      : {}),
+    ...(autoExtend && {
+      extend_threshold_percent: autoExtend.thresholdPercent,
+      add_size_gb: autoExtend.stepGb,
+      size_gb_limit: autoExtend.limitGb,
+    }),
   };
 }

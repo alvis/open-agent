@@ -70,7 +70,7 @@ export interface ServiceBackend {
    * builds the steps that install every service environment.json records,
    * remove the backend's services it no longer records, and start the rest
    * @param context the family and the steps that must succeed first
-   * @returns the steps
+   * @returns install, removal and start steps, in any order their needs allow
    */
   steps(context: ServiceStepContext): SetupStep[];
   /**

@@ -71,7 +71,9 @@ describe('fn:inspectTailscale unavailable status', () => {
     );
     const execute = vi
       .fn<Sprite['execFile']>()
-      .mockRejectedValue(new Error(''));
+      .mockRejectedValue(
+        Object.assign(new Error('no diagnostic'), { message: '' }),
+      );
     const sprite = createFilesystemSprite({ root: directory.path, execute });
 
     expect(await inspectTailscale(guestOf(sprite))).toStrictEqual({

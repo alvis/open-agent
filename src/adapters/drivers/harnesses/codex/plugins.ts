@@ -76,10 +76,12 @@ async function reconcileCodexPlugins(
     CODEX_INVENTORY,
   );
   for (const identity of actions.plugins) {
-    if (!installed.some((plugin) => plugin.id === identity)) {
-      await runAsAgent(guest, ['codex', 'plugin', 'add', identity, '--json']);
-      installed.push({ id: identity, enabled: true });
+    if (installed.some((plugin) => plugin.id === identity)) {
+      continue;
     }
+
+    await runAsAgent(guest, ['codex', 'plugin', 'add', identity, '--json']);
+    installed.push({ id: identity, enabled: true });
   }
   for (const identity of actions.uninstallPlugins) {
     const index = installed.findIndex((plugin) => plugin.id === identity);
@@ -100,28 +102,30 @@ async function setCodexPluginEnablement(
   guest: GuestChannel,
   actions: PluginActions,
 ): Promise<void> {
-  if (actions.plugins.length || actions.disablePlugins.length) {
-    const current = await readTomlObject(guest, CODEX_CONFIG);
-    const plugins = isRecord(current.plugins) ? current.plugins : {};
-    const nextPlugins: Record<string, unknown> = { ...plugins };
-    for (const identity of actions.plugins) {
-      const previous = isRecord(nextPlugins[identity])
-        ? nextPlugins[identity]
-        : {};
-      nextPlugins[identity] = { ...previous, enabled: true };
-    }
-    for (const identity of actions.disablePlugins) {
-      const previous = isRecord(nextPlugins[identity])
-        ? nextPlugins[identity]
-        : {};
-      nextPlugins[identity] = { ...previous, enabled: false };
-    }
-    await writeOwnedFile(
-      guest,
-      CODEX_CONFIG,
-      stringify({ ...current, plugins: nextPlugins }),
-    );
+  if (!(actions.plugins.length > 0 || actions.disablePlugins.length > 0)) {
+    return;
   }
+
+  const current = await readTomlObject(guest, CODEX_CONFIG);
+  const plugins = isRecord(current.plugins) ? current.plugins : {};
+  const nextPlugins: Record<string, unknown> = { ...plugins };
+  for (const identity of actions.plugins) {
+    const previous = isRecord(nextPlugins[identity])
+      ? nextPlugins[identity]
+      : {};
+    nextPlugins[identity] = { ...previous, enabled: true };
+  }
+  for (const identity of actions.disablePlugins) {
+    const previous = isRecord(nextPlugins[identity])
+      ? nextPlugins[identity]
+      : {};
+    nextPlugins[identity] = { ...previous, enabled: false };
+  }
+  await writeOwnedFile(
+    guest,
+    CODEX_CONFIG,
+    stringify({ ...current, plugins: nextPlugins }),
+  );
 }
 
 /** native marketplace and plugin actions of Codex */

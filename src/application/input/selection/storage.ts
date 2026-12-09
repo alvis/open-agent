@@ -39,7 +39,7 @@ export type StorageOptions = Pick<
 
 /** a new workstation's storage options and what their validation must know of where they came from */
 export interface ResolvedStorage {
-  /** the storage options */
+  /** initial size, growth policy and limit, with defaults filled in */
   options: StorageOptions;
   /** whether a growth limit was supplied or answered rather than defaulted */
   isStorageLimitRequested: boolean;

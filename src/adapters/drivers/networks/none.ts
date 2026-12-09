@@ -24,18 +24,30 @@ export const none: NetworkDriver<'none'> = {
   displayName: 'None',
   supportsExitNode: false,
   tools: [],
-  preflight: async () => Promise.resolve({ problems: [] }),
-  verifyExitNode: async () => Promise.reject(new Error(NOT_SELECTED)),
-  issueCredential: async () => Promise.reject(new Error(NOT_SELECTED)),
-  enroll: async () => Promise.resolve(),
-  release: async () => Promise.resolve(),
-  status: async () => Promise.resolve(notConnected()),
+  preflight: async () => ({ problems: [] }),
+  verifyExitNode: async () => {
+    throw new Error(NOT_SELECTED);
+  },
+  issueCredential: async () => {
+    throw new Error(NOT_SELECTED);
+  },
+  enroll: async () => {
+    // no daemon runs, so there is no device to enrol
+  },
+  release: async () => {
+    // no daemon runs, so there is nothing to stop
+  },
+  status: async () => notConnected(),
   matchesExitNode: () => false,
   readiness: (): ReadinessFinding[] => [
     { name: 'private network', status: 'skipped' },
   ],
-  identify: async () => Promise.resolve(notConnected()),
-  assertSafeTarget: async () => Promise.resolve(),
-  cleanup: async (): Promise<NetworkCleanup> =>
-    Promise.resolve({ ok: true, status: 'no device identity recorded' }),
+  identify: async () => notConnected(),
+  assertSafeTarget: async () => {
+    // no device is enrolled, so none can be protected
+  },
+  cleanup: async (): Promise<NetworkCleanup> => ({
+    ok: true,
+    status: 'no device identity recorded',
+  }),
 };

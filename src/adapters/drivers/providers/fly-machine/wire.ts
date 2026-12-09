@@ -161,19 +161,17 @@ export function parseMachine(data: unknown): FlyMachine {
 
   return {
     id: data.id,
-    ...(typeof data.instance_id === 'string'
-      ? { instanceId: data.instance_id }
-      : {}),
-    ...(guest ? { guest } : {}),
+    ...(typeof data.instance_id === 'string' && {
+      instanceId: data.instance_id,
+    }),
+    ...(guest && { guest }),
     state: data.state,
-    ...(typeof data.created_at === 'string'
-      ? { createdAt: data.created_at }
-      : {}),
+    ...(typeof data.created_at === 'string' && { createdAt: data.created_at }),
     metadata: parseMetadata(config.metadata),
     routes: Array.isArray(config.services)
       ? config.services.flatMap(parseRoute)
       : [],
-    ...(typeof volume === 'string' ? { volume } : {}),
+    ...(typeof volume === 'string' && { volume }),
   };
 }
 
@@ -191,9 +189,9 @@ export function parseMachineConfig(data: unknown): FlyMachineConfig {
   return {
     config,
     guest: isRecord(guest) ? guest : {},
-    ...(typeof data.instance_id === 'string'
-      ? { instanceId: data.instance_id }
-      : {}),
+    ...(typeof data.instance_id === 'string' && {
+      instanceId: data.instance_id,
+    }),
   };
 }
 
@@ -231,9 +229,7 @@ export function parseMachinePage(data: unknown): FlyMachinePage {
 
   return {
     machines,
-    ...(typeof cursor === 'string' && cursor !== ''
-      ? { nextCursor: cursor }
-      : {}),
+    ...(typeof cursor === 'string' && cursor !== '' && { nextCursor: cursor }),
     errorRegions: Array.isArray(data.error_regions)
       ? data.error_regions.filter((region) => typeof region === 'string')
       : [],
@@ -339,7 +335,7 @@ export function parseTokenOrganizations(data: unknown): string[] {
   return Array.isArray(tokens)
     ? tokens.flatMap((token: unknown) =>
         isRecord(token) && typeof token.org_slug === 'string'
-          ? [token.org_slug]
+          ? token.org_slug
           : [],
       )
     : [];

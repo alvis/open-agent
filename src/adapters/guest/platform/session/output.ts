@@ -118,10 +118,12 @@ export class StatusStream {
   /** drops the oldest output beyond the limit, never the part still searched */
   #trim(): void {
     const excess = this.#buffer.length - OUTPUT_LIMIT_BYTES;
-    if (excess > 0) {
-      this.#buffer = this.#buffer.subarray(excess);
-      this.#searched = Math.max(0, this.#searched - excess);
-      this.#isTruncated = true;
+    if (excess <= 0) {
+      return;
     }
+
+    this.#buffer = this.#buffer.subarray(excess);
+    this.#searched = Math.max(0, this.#searched - excess);
+    this.#isTruncated = true;
   }
 }

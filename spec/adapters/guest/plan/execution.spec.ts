@@ -61,7 +61,9 @@ describe('fn:runPlan', () => {
     const report = await runPlan({
       steps: [last, independent, first],
       openSession: async () => session,
-      onProgress: (event) => progress.push(event),
+      onProgress: (event) => {
+        progress.push(event);
+      },
     });
 
     expect(report).toEqual({
@@ -160,7 +162,9 @@ describe('fn:runPlan', () => {
     await runPlan({
       steps: [STEP],
       openSession: async () => session,
-      onProgress: (event) => progress.push(event),
+      onProgress: (event) => {
+        progress.push(event);
+      },
     });
 
     expect(progress.at(-1)).toEqual({
@@ -479,7 +483,9 @@ describe('fn:runPlan', () => {
       steps: [STEP],
       openSession,
       attempts: 2,
-      onProgress: (event) => progress.push(event),
+      onProgress: (event) => {
+        progress.push(event);
+      },
     });
 
     expect(report).toEqual({

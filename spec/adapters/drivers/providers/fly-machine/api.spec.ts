@@ -29,7 +29,7 @@ function reply(body: unknown, status = 200): Response {
  * @param responses responses in request order
  * @returns requests the API client sent
  */
-function useReplies(responses: readonly Response[]): SeenRequest[] {
+function stubReplies(responses: readonly Response[]): SeenRequest[] {
   const remaining = [...responses];
   const seen: SeenRequest[] = [];
   vi.stubGlobal(
@@ -61,7 +61,7 @@ function useReplies(responses: readonly Response[]): SeenRequest[] {
 
 describe('cl:FlyApi', () => {
   it('should ignore unreadable token entries and reject a response without organization evidence', async () => {
-    useReplies([reply(null), reply({ tokens: [null, { org_slug: 'team' }] })]);
+    stubReplies([reply(null), reply({ tokens: [null, { org_slug: 'team' }] })]);
     const api = new FlyApi('token');
 
     await expect(api.organization()).rejects.toMatchObject({
@@ -71,7 +71,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should keep only usable service routes and normalize disabled or absent auto-stop', async () => {
-    useReplies([
+    stubReplies([
       reply([
         {
           id: 'machine-1',
@@ -142,7 +142,7 @@ describe('cl:FlyApi', () => {
   ])(
     'should return a supported sparse response for $resource',
     async ({ body, run, expected }) => {
-      useReplies([reply(body)]);
+      stubReplies([reply(body)]);
 
       expect(await run(new FlyApi('token'))).toEqual(expected);
     },
@@ -212,7 +212,7 @@ describe('cl:FlyApi', () => {
   ])(
     'should reject a malformed $resource response: $body',
     async ({ resource, body, run }) => {
-      const seen = useReplies([reply(body)]);
+      const seen = stubReplies([reply(body)]);
 
       await expect(run(new FlyApi('token'))).rejects.toMatchObject({
         code: 'failed',
@@ -223,7 +223,7 @@ describe('cl:FlyApi', () => {
   );
 
   it('should accept a trimmed token with or without its scheme and resolve one organization', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({ tokens: [{ org_slug: 'team' }, { org_slug: 'team' }] }),
       reply({ tokens: [{ org_slug: 'team' }] }),
     ]);
@@ -258,7 +258,7 @@ describe('cl:FlyApi', () => {
       issue: 'multiple organizations',
     },
   ])('should reject a token with $issue', async ({ tokens }) => {
-    useReplies([reply({ tokens })]);
+    stubReplies([reply({ tokens })]);
 
     await expect(new FlyApi('token').organization()).rejects.toMatchObject({
       code: 'authentication',
@@ -266,7 +266,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should return the nearest region and reject a response without one', async () => {
-    useReplies([reply({ nearest: 'lhr' }), reply({ regions: [] })]);
+    stubReplies([reply({ nearest: 'lhr' }), reply({ regions: [] })]);
     const api = new FlyApi('token');
 
     expect(await api.nearestRegion()).toBe('lhr');
@@ -280,7 +280,7 @@ describe('cl:FlyApi', () => {
       internal_numeric_id: 42,
       organization: { slug: 'team' },
     };
-    const seen = useReplies([
+    const seen = stubReplies([
       reply(app),
       reply(app),
       reply({ error: 'missing' }, 404),
@@ -310,7 +310,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should create and delete an app with its organization', async () => {
-    const seen = useReplies([reply(undefined, 204), reply(undefined, 204)]);
+    const seen = stubReplies([reply(undefined, 204), reply(undefined, 204)]);
     const api = new FlyApi('token');
 
     await api.createApp('team-app', 'team');
@@ -333,7 +333,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should classify a globally taken app name as a conflict and preserve other refusals', async () => {
-    useReplies([
+    stubReplies([
       reply({ error: 'name already taken' }, 422),
       reply({ error: 'invalid name' }, 422),
       reply({ error: 'taken by another account' }, 401),
@@ -361,7 +361,7 @@ describe('cl:FlyApi', () => {
         metadata: { owner: 'team' },
       },
     };
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({ id: 'volume-1' }),
       reply(machine),
       reply([machine]),
@@ -464,7 +464,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should read the volume a machine mounts first and ignore unreadable mounts', async () => {
-    useReplies([
+    stubReplies([
       reply([
         {
           id: 'machine-1',
@@ -495,7 +495,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should read a volume size and extend it, mapping whether the machine must restart', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({ id: 'vol_1', name: 'open_agent', size_gb: 10 }),
       reply({ needs_restart: true, volume: { id: 'vol_1', size_gb: 60 } }),
       reply({ volume: { id: 'vol_1', size_gb: 70 } }),
@@ -528,7 +528,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should reject a volume or an extension without a whole size', async () => {
-    useReplies([
+    stubReplies([
       reply({ id: 'vol_1', size_gb: 1.5 }),
       reply(null),
       reply({ needs_restart: false }),
@@ -554,7 +554,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should reject an incomplete organization listing', async () => {
-    useReplies([reply({ machines: [], error_regions: ['lhr'] })]);
+    stubReplies([reply({ machines: [], error_regions: ['lhr'] })]);
 
     await expect(
       new FlyApi('token').listOrganizationMachines('team'),
@@ -562,7 +562,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should start a machine and wait for either any run or a named replacement run', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply(undefined, 204),
       reply(undefined, 204),
       reply(undefined, 204),
@@ -597,7 +597,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should preserve the machine configuration while replacing its guest and waiting for the new run', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({
         instance_id: 'old-run',
         config: {
@@ -680,7 +680,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should patch metadata and return a guest command result', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply(undefined, 204),
       reply({ exit_code: 7, stdout: 'out', stderr: 'err' }),
     ]);
@@ -710,7 +710,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should report a command a signal ended with the exit status a shell gives it', async () => {
-    useReplies([
+    stubReplies([
       reply({ exit_code: 0, exit_signal: 9, stdout: '', stderr: '' }),
     ]);
     const api = new FlyApi('token');
@@ -722,7 +722,7 @@ describe('cl:FlyApi', () => {
   });
 
   it('should list, assign, and release public addresses', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({
         ips: [
           { ip: '203.0.113.10', shared: true },

@@ -26,9 +26,9 @@ describe('rc:MultiSelect', () => {
         frame: expect.stringMatching(/no match/iu),
       });
       for (let index = 0; index < 7; index++) {
-        act(() => view.stdin.write(index === 0 ? '\x08' : '\x7f'));
+        act(() => view.stdin.write(index === 0 ? '\u{8}' : '\u{7F}'));
       }
-      for (const key of ['\x18', '\x1bq', '\t', '\r']) {
+      for (const key of ['\u{18}', '\u{1B}q', '\t', '\r']) {
         act(() => view.stdin.write(key));
       }
 
@@ -59,9 +59,9 @@ describe('rc:MultiSelect', () => {
         submissions: [],
         cancellations: [],
       });
-      act(() => view.stdin.write('\x1b'));
+      act(() => view.stdin.write('\u{1B}'));
       await vi.waitFor(() => expect(view.lastFrame()).toContain('Plugins'));
-      act(() => view.stdin.write('\x1b'));
+      act(() => view.stdin.write('\u{1B}'));
 
       await vi.waitFor(() => expect(onCancel.mock.calls).toEqual([[true]]));
     } finally {
@@ -92,7 +92,7 @@ describe('rc:MultiSelect', () => {
     );
     try {
       act(() => view.stdin.write(' '));
-      act(() => view.stdin.write('\x1b[B'));
+      act(() => view.stdin.write('\u{1B}[B'));
       act(() => view.stdin.write(' '));
       expect({
         submissions: onSubmit.mock.calls,
@@ -101,7 +101,7 @@ describe('rc:MultiSelect', () => {
         submissions: [],
         frame: expect.stringContaining('unsupported-platform'),
       });
-      for (const key of ['\x1b[B', '\t', '\x1b[A', '\x1b[A', ' ', '\r']) {
+      for (const key of ['\u{1B}[B', '\t', '\u{1B}[A', '\u{1B}[A', ' ', '\r']) {
         act(() => view.stdin.write(key));
       }
 
@@ -127,11 +127,11 @@ describe('rc:MultiSelect', () => {
     );
     try {
       for (let index = 0; index < 10; index++) {
-        act(() => view.stdin.write('\x1b[B'));
+        act(() => view.stdin.write('\u{1B}[B'));
       }
       act(() => view.stdin.write(' '));
       for (let index = 0; index < 12; index++) {
-        act(() => view.stdin.write('\x1b[A'));
+        act(() => view.stdin.write('\u{1B}[A'));
       }
       act(() => view.stdin.write(' '));
       act(() => view.stdin.write('\r'));
@@ -164,7 +164,7 @@ describe('rc:MultiSelect', () => {
       act(() => view.stdin.write('\r'));
       expect(view.lastFrame()).toContain('Choose plugins');
       act(() => view.stdin.write('\r'));
-      act(() => view.stdin.write('\x1b'));
+      act(() => view.stdin.write('\u{1B}'));
       await vi.waitFor(() =>
         expect(view.lastFrame()).toContain('Choose plugins'),
       );

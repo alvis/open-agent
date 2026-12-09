@@ -232,17 +232,20 @@ function projectNativeHarness(
 function projectAgentEnvironment(
   environment: T3Environment,
 ): AgentEnvironmentOutput {
-  return environment.ok
-    ? projectFields<typeof environment, AgentEnvironmentOutput>(environment, {
-        ok: same,
-        serverVersion: same,
-        label: same,
-        orchestrationProtocolVersion: same,
-      })
-    : projectFields<typeof environment, AgentEnvironmentOutput>(environment, {
-        ok: same,
-        reason: same,
-      });
+  return projectFields<typeof environment, AgentEnvironmentOutput>(
+    environment,
+    environment.ok
+      ? {
+          ok: same,
+          serverVersion: same,
+          label: same,
+          orchestrationProtocolVersion: same,
+        }
+      : {
+          ok: same,
+          reason: same,
+        },
+  );
 }
 
 /**
@@ -349,15 +352,18 @@ function projectGovernorState(state: GovernorState): Record<string, unknown> {
  * @returns output report
  */
 export function projectGovernor(report: GovernorReport): GovernorOutput {
-  return report.recorded
-    ? projectFields<typeof report, GovernorOutput>(report, {
-        recorded: same,
-        state: projectGovernorState,
-      })
-    : projectFields<typeof report, GovernorOutput>(report, {
-        recorded: same,
-        reason: same,
-      });
+  return projectFields<typeof report, GovernorOutput>(
+    report,
+    report.recorded
+      ? {
+          recorded: same,
+          state: projectGovernorState,
+        }
+      : {
+          recorded: same,
+          reason: same,
+        },
+  );
 }
 
 /**

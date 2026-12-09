@@ -28,13 +28,11 @@ describe('fn:readSelectedPlugins', () => {
       ).rejects.toEqual(
         expect.objectContaining({
           code: 'PREFLIGHT',
-          ...(source === '{private-body'
-            ? {
-                cause: expect.any(SyntaxError),
-                causeVisibility: 'private',
-                message: expect.not.stringContaining('private-body'),
-              }
-            : {}),
+          ...(source === '{private-body' && {
+            cause: expect.any(SyntaxError),
+            causeVisibility: 'private',
+            message: expect.not.stringContaining('private-body'),
+          }),
         }),
       );
       expect(

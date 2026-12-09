@@ -99,15 +99,12 @@ type RecordedTools = Extract<ToolsSetupData['tools'], { status: string }>;
 function projectNetworkOutcome(
   network: NetworkSetupData['network'],
 ): NonNullable<SetupDataOutput['network']> {
-  return network.status === 'configured'
-    ? projectFields<typeof network, NonNullable<SetupDataOutput['network']>>(
-        network,
-        { status: same, exitNode: same },
-      )
-    : projectFields<typeof network, NonNullable<SetupDataOutput['network']>>(
-        network,
-        { status: same, readiness: same },
-      );
+  return projectFields<typeof network, NonNullable<SetupDataOutput['network']>>(
+    network,
+    network.status === 'configured'
+      ? { status: same, exitNode: same }
+      : { status: same, readiness: same },
+  );
 }
 
 /**
@@ -158,25 +155,22 @@ export function projectSetup(data: SetupData): SetupDataOutput {
     gitIdentity: same,
     setupFile: same,
     proxy: (proxy) =>
-      proxy.status === 'configured'
-        ? projectFields<typeof proxy, NonNullable<SetupDataOutput['proxy']>>(
-            proxy,
-            { status: same, baseUrl: same },
-          )
-        : projectFields<typeof proxy, NonNullable<SetupDataOutput['proxy']>>(
-            proxy,
-            { status: same },
-          ),
+      projectFields<typeof proxy, NonNullable<SetupDataOutput['proxy']>>(
+        proxy,
+        proxy.status === 'configured'
+          ? { status: same, baseUrl: same }
+          : { status: same },
+      ),
     runtimeEnvironment: (environment) =>
-      environment.status === 'configured'
-        ? projectFields<
-            typeof environment,
-            NonNullable<SetupDataOutput['runtimeEnvironment']>
-          >(environment, { status: same, names: same })
-        : projectFields<
-            typeof environment,
-            NonNullable<SetupDataOutput['runtimeEnvironment']>
-          >(environment, { status: same }),
+      projectFields<
+        typeof environment,
+        NonNullable<SetupDataOutput['runtimeEnvironment']>
+      >(
+        environment,
+        environment.status === 'configured'
+          ? { status: same, names: same }
+          : { status: same },
+      ),
     plugins: mapValues(same),
     components: projectComponents,
     tools: projectToolsOutcome,

@@ -12,9 +12,9 @@ import { macaroonLocations, PERMISSION_LOCATION } from './token-scope';
 
 /** a Fly macaroon caveat, as flyctl encodes it */
 interface Caveat {
-  /** caveat type */
+  /** kind of restriction, such as `Action` or `IfPresent` */
   type: string;
-  /** caveat body */
+  /** restriction parameters, whose shape the kind decides */
   body: unknown;
 }
 
@@ -82,7 +82,7 @@ export function flyctlEnvironment(token?: string): Record<string, string> {
 
   return {
     ...Object.fromEntries(inherited),
-    ...(token === undefined ? {} : { FLY_ACCESS_TOKEN: token }),
+    ...(token !== undefined && { FLY_ACCESS_TOKEN: token }),
     FLY_CONFIG_DIR: flyctlConfigDirectory(),
     FLY_NO_UPDATE_CHECK: '1',
   };

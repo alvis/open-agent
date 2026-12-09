@@ -69,7 +69,7 @@ describe('interactive navigation', () => {
       [
         { waitFor: 'Choose setup section', input: 'Network' },
         { waitFor: 'Search: Network', input: '\r' },
-        { waitFor: 'Guest networking and', input: '\x1b' },
+        { waitFor: 'Guest networking and', input: '\u{1B}' },
         { waitFor: 'Choose setup section', input: 'Git / Jujutsu' },
         { waitFor: 'Search: Git / Jujutsu', input: '\r' },
         { waitFor: 'Shared by all workstations', input: '\r' },

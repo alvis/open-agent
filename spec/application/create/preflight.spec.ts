@@ -130,7 +130,7 @@ describe('fn:prepareCreate consent', () => {
           },
           interaction,
         ),
-      [{ waitFor: 'Create saf07-generated on Fly Sprite', input: '\u0003' }],
+      [{ waitFor: 'Create saf07-generated on Fly Sprite', input: '\u{3}' }],
     );
 
     expect(observed.result).toMatchObject({
@@ -179,7 +179,7 @@ describe('fn:prepareCreate consent', () => {
           ...request.options,
           network: 'tailscale',
           useExitNode: usesExitNode,
-          ...(usesExitNode ? { exitNode: 'exit' } : {}),
+          ...(usesExitNode && { exitNode: 'exit' }),
           yes: true,
         },
       });

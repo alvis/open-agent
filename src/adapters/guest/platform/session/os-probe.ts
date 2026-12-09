@@ -9,7 +9,7 @@ import type { CpuArch, OsImage, OsRelease } from '#domain/guest';
  * present, using only shell built-ins and `uname`, so it runs before the
  * session has checked any other command
  */
-export const OS_PROBE_BODY = `if test -r /etc/os-release; then
+export const OS_PROBE_BODY = String.raw`if test -r /etc/os-release; then
   oa_session_release=/etc/os-release
 elif test -r /usr/lib/os-release; then
   oa_session_release=/usr/lib/os-release
@@ -17,16 +17,16 @@ else
   return 66
 fi
 while IFS= read -r oa_session_line || test -n "$oa_session_line"; do
-  printf 'release:%s\\n' "$oa_session_line"
+  printf 'release:%s\n' "$oa_session_line"
 done < "$oa_session_release"
-printf 'arch:%s\\n' "$(uname -m)"
+printf 'arch:%s\n' "$(uname -m)"
 for oa_session_loader in /lib/ld-musl-*; do
   if test -e "$oa_session_loader"; then
-    printf 'libc:musl\\n'
+    printf 'libc:musl\n'
     return 0
   fi
 done
-printf 'libc:glibc\\n'`;
+printf 'libc:glibc\n'`;
 
 /** `uname -m` spellings of each supported architecture */
 const ARCHITECTURES: Readonly<Record<string, CpuArch>> = {
@@ -89,7 +89,7 @@ export function parseOsProbe(
     family: family.id,
     id,
     versionId,
-    ...(codename ? { codename } : {}),
+    ...(codename && { codename }),
     arch,
     libc,
   };
@@ -125,11 +125,8 @@ function unquote(raw: string): string {
   if (isQuoted('"')) {
     return raw.slice(1, -1).replace(ESCAPED, '$1');
   }
-  if (isQuoted("'")) {
-    return raw.slice(1, -1);
-  }
 
-  return raw;
+  return isQuoted("'") ? raw.slice(1, -1) : raw;
 }
 
 /**

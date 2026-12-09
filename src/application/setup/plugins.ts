@@ -92,11 +92,13 @@ export async function setupPlugins(
     dependencies.registry,
     profile.harnesses,
   )) {
-    if (hasActions(actions[driver.id])) {
-      mutation.started = true;
-      await driver.plugins.apply(guest, actions[driver.id]);
-      applied.add(driver.id);
+    if (!hasActions(actions[driver.id])) {
+      continue;
     }
+
+    mutation.started = true;
+    await driver.plugins.apply(guest, actions[driver.id]);
+    applied.add(driver.id);
   }
 
   return {

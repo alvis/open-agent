@@ -10,7 +10,7 @@ import type { SessionCommand, StepInput } from '#application/ports/session';
 
 const command = {
   argv: ['/bin/cat'],
-  timeoutMs: 1_000,
+  timeoutMs: 1000,
 } satisfies SessionCommand;
 const frame = {
   marker: 'test-marker:',
@@ -59,7 +59,7 @@ describe('fn:commandScript', () => {
         [];
 
       expect(Buffer.from(encoded ?? '', 'base64')).toEqual(expected);
-      expect(script).toContain("'APP_MODE=two '\\'' words'");
+      expect(script).toContain(String.raw`'APP_MODE=two '\'' words'`);
       expect(script).not.toContain(text);
       expect(script).toContain(receiver);
     },

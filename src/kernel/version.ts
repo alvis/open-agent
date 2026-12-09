@@ -35,7 +35,7 @@ export function compareSemver(left: string, right: string): number {
   if (core !== -1) {
     return a.core[core]! - b.core[core]!;
   }
-  if (!a.prerelease.length || !b.prerelease.length) {
+  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
     return b.prerelease.length - a.prerelease.length;
   }
   for (let index = 0; index < a.prerelease.length; index++) {

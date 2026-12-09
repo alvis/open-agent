@@ -213,7 +213,7 @@ describe('fn:parseStorageProbe', () => {
       label: 'an attempt whose detail holds a control character',
       state: JSON.stringify({
         ...STATE,
-        lastAttempt: { ...FAILED, detail: 'refused\u001b[2J' },
+        lastAttempt: { ...FAILED, detail: 'refused\u{1B}[2J' },
       }),
     },
     {

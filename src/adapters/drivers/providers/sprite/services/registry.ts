@@ -51,7 +51,6 @@ async function requestRegistry(
     const response = await fetch(
       `${sprite.client.baseURL}/v1/sprites/${encodeURIComponent(sprite.name)}/services`,
       {
-        method: 'GET',
         headers: { Authorization: `Bearer ${sprite.client.token}` },
         redirect: 'error',
         signal,
@@ -144,9 +143,9 @@ function parseServiceState(
 
   return {
     status: state.status,
-    ...(typeof state.started_at === 'string'
-      ? { startedAt: state.started_at }
-      : {}),
+    ...(typeof state.started_at === 'string' && {
+      startedAt: state.started_at,
+    }),
   };
 }
 

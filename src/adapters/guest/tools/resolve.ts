@@ -79,7 +79,7 @@ export function resolveTools(
   const resolutions = tools.map(resolve);
   const refusals = resolutions.flatMap((resolution) =>
     'unavailable' in resolution && specs.get(resolution.tool)?.required
-      ? [`${resolution.tool}: ${resolution.unavailable}`]
+      ? `${resolution.tool}: ${resolution.unavailable}`
       : [],
   );
   if (refusals.length > 0) {
@@ -182,11 +182,10 @@ function mismatch(
   if (when?.arch && !when.arch.includes(release.arch)) {
     return `it is not for ${release.arch}`;
   }
-  if (when?.libc && when.libc !== release.libc) {
-    return `it is not for ${release.libc}`;
-  }
 
-  return undefined;
+  return when?.libc && when.libc !== release.libc
+    ? `it is not for ${release.libc}`
+    : undefined;
 }
 
 /**

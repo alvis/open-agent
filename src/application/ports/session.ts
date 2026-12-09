@@ -120,7 +120,7 @@ export interface SetupSession extends GuestSession {
   /**
    * opens the session unless it is open
    * @param supersedes pid of a lost session whose shell and command the new one ends
-   * @returns the open session
+   * @returns the existing session, or a new one when none is open
    */
   open(supersedes?: number): Promise<GuestSession>;
   /**

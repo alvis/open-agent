@@ -71,11 +71,11 @@ async function runUpdate(
   const { only = '', installedAt = {}, extraTools = [] } = options;
   const environment = {
     tools: [
-      ...ENVIRONMENT.tools.map((tool) =>
-        installedAt[tool.name]
-          ? { ...tool, installedAt: installedAt[tool.name] }
-          : tool,
-      ),
+      ...ENVIRONMENT.tools.map((tool) => {
+        const recorded = installedAt[tool.name];
+
+        return recorded ? { ...tool, installedAt: recorded } : tool;
+      }),
       ...extraTools,
     ],
   };
@@ -118,16 +118,12 @@ async function runUpdate(
 }
 
 /**
- * runs one update and summarizes its upgrades, verdict and recorded versions
+ * runs one update of every tool and summarizes its upgrades, verdict and recorded versions
  * @param scenario what the stand-in Homebrew has and does, beyond the installed versions
- * @param options the selection and the install times recorded beforehand
  * @returns the brew upgrades run, whether the last success moved, the outcomes and versions
  */
-async function update(
-  scenario: Omit<BrewScenario, 'installed'>,
-  options: UpdateOptions = {},
-) {
-  return (await runUpdate(scenario, options)).summary;
+async function update(scenario: Omit<BrewScenario, 'installed'>) {
+  return (await runUpdate(scenario)).summary;
 }
 
 const outcome = (

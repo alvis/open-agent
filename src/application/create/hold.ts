@@ -60,19 +60,21 @@ export async function withCreateHold<T>(
       );
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: Promise<void> = Promise.resolve();
+  let pending: Promise<void>;
   const keep = async (): Promise<void> => {
     const isOpen = await report('hold-open');
-    if (!isStopped) {
-      timer = setTimeout(
-        () => {
-          pending = keep();
-        },
-        isOpen ? REFRESH_MS : OPEN_RETRY_MS,
-      );
-      // the hold never keeps the process alive after the creation
-      timer.unref();
+    if (isStopped) {
+      return;
     }
+
+    timer = setTimeout(
+      () => {
+        pending = keep();
+      },
+      isOpen ? REFRESH_MS : OPEN_RETRY_MS,
+    );
+    // the hold never keeps the process alive after the creation
+    timer.unref();
   };
   pending = keep();
   try {

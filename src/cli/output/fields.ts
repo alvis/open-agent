@@ -54,11 +54,8 @@ export function each<T, V>(
       if (item === null) {
         return null;
       }
-      if (item === undefined) {
-        return undefined;
-      }
 
-      return project(item);
+      return item === undefined ? undefined : project(item);
     });
 }
 

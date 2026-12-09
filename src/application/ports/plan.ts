@@ -55,7 +55,7 @@ type StepStatus =
 
 /** the outcome of one step */
 export interface StepOutcome {
-  /** the step */
+  /** step the runner ran or skipped */
   step: SetupStep;
   /** how it ended */
   status: StepStatus;
@@ -70,7 +70,7 @@ export type PlanProgress =
   | {
       /** a step's attempt started */
       kind: 'step-started';
-      /** the step */
+      /** step whose attempt began */
       step: SetupStep;
       /** its attempt, counting from 1 */
       attempt: number;
@@ -78,7 +78,7 @@ export type PlanProgress =
   | {
       /** a transport fault ended an attempt that will be retried */
       kind: 'step-retrying';
-      /** the step */
+      /** step whose attempt is run again */
       step: SetupStep;
       /** the attempt that failed */
       attempt: number;
@@ -110,7 +110,7 @@ export interface PlanRunParams {
    * opens a session; after a transport fault it is opened again naming the
    * lost session, whose shell and command the new one ends
    * @param supersedes pid of the lost session's shell
-   * @returns the open session
+   * @returns a session ready to run commands
    */
   openSession: (supersedes?: number) => Promise<GuestSession>;
   /** receives each step's start, retry and outcome */

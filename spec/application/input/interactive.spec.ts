@@ -114,7 +114,7 @@ describe('input source resolution', () => {
         { waitFor: 'Search: Edit author', input: '\r' },
         { waitFor: 'Git author name:', input: ' Lovelace' },
         { waitFor: 'Ada Lovelace', input: '\r' },
-        { waitFor: 'Git author email:', input: '\x1b' },
+        { waitFor: 'Git author email:', input: '\u{1B}' },
         { waitFor: 'Git author name:', input: '\r' },
         { waitFor: 'Git author email:', input: '\r' },
         { waitFor: 'Git committer name:', input: '\r' },
@@ -143,7 +143,7 @@ describe('input source resolution', () => {
         ),
       [
         { waitFor: 'GitHub credential: add or skip?', input: '\r' },
-        { waitFor: 'GitHub token:', input: '\x1b' },
+        { waitFor: 'GitHub token:', input: '\u{1B}' },
         { waitFor: 'GitHub credential: add or skip?', input: '\r' },
         { waitFor: 'GitHub token:', input: [replacement, '\r'] },
         { waitFor: 'GitHub credential: add or skip?', input: 'Skip GitHub' },

@@ -163,7 +163,7 @@ export async function upgradeWorkstation(
     const data: UpgradeData = {
       machine: summarizeMachine(dependencies, workstation),
       selection: named ?? environment.tools.map(({ name }) => name),
-      ...(status?.finishedAt ? { components: countOutcomes(status) } : {}),
+      ...(status?.finishedAt && { components: countOutcomes(status) }),
       tools: status?.tools ?? [],
     };
     const restarts = options.restart
@@ -179,7 +179,7 @@ export async function upgradeWorkstation(
 
     return upgradeResult({
       workstation,
-      data: { ...data, ...(restarts ? { restarts } : {}) },
+      data: { ...data, ...(restarts && { restarts }) },
       named,
       restart: options,
     });

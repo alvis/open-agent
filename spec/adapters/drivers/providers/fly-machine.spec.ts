@@ -93,14 +93,14 @@ const FLYCTL_STAND_IN = [
   '    exit 2',
   '  fi',
   '  case "$payload" in',
-  `    *'"type":"Action"'*) printf 'FlyV1 read,discharge\\n' ;;`,
-  `    *'"type":"Mutations"'*) printf 'FlyV1 mutate,discharge\\n' ;;`,
+  String.raw`    *'"type":"Action"'*) printf 'FlyV1 read,discharge\n' ;;`,
+  String.raw`    *'"type":"Mutations"'*) printf 'FlyV1 mutate,discharge\n' ;;`,
   '    *) exit 2 ;;',
   '  esac',
   '  exit 0',
   'fi',
   'if [ "$1" = tokens ] && [ "$2" = debug ]; then',
-  `  printf '[{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://discharge.fly.io","caveats":[]}]\\n'`,
+  String.raw`  printf '[{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://discharge.fly.io","caveats":[]}]\n'`,
   '  exit 0',
   'fi',
   'if [ "$1" = agent ]; then exit 0; fi',
@@ -315,9 +315,13 @@ function addresses(app: FakeApp, request: FakeRequest): FakeResponse {
  */
 function machines(app: FakeApp, request: FakeRequest): FakeResponse {
   if (request.id === undefined) {
-    return request.method === 'POST'
-      ? { status: 200, body: launch(app, request.body.config) }
-      : { status: 200, body: app.machines };
+    return {
+      status: 200,
+      body:
+        request.method === 'POST'
+          ? launch(app, request.body.config)
+          : app.machines,
+    };
   }
   const machine = app.machines.find(({ id }) => id === request.id);
   if (!machine) {
@@ -345,11 +349,8 @@ function machines(app: FakeApp, request: FakeRequest): FakeResponse {
 
     return { status: 204 };
   }
-  if (request.action === 'exec') {
-    return bootProbe(machine);
-  }
 
-  return OK;
+  return request.action === 'exec' ? bootProbe(machine) : OK;
 }
 
 /**
@@ -445,10 +446,13 @@ function interposed(
  * @returns the response
  */
 function unavailable(): Response {
-  return new Response(JSON.stringify({ error: 'unavailable' }), {
-    status: 503,
-    headers: { 'retry-after': '0' },
-  });
+  return Response.json(
+    { error: 'unavailable' },
+    {
+      status: 503,
+      headers: { 'retry-after': '0' },
+    },
+  );
 }
 
 /**
@@ -456,8 +460,8 @@ function unavailable(): Response {
  * @returns the response
  */
 function rateLimited(): Response {
-  return new Response(
-    JSON.stringify({ error: 'resource_exhausted: rate limit exceeded' }),
+  return Response.json(
+    { error: 'resource_exhausted: rate limit exceeded' },
     { status: 429 },
   );
 }
@@ -556,7 +560,7 @@ describe('cl:FlyMachineProvider', () => {
       };
 
       expect({
-        withinSuspendLimit: config.guest.memory_mb <= 2_048,
+        withinSuspendLimit: config.guest.memory_mb <= 2048,
         swap: 'swap_size_mb' in config.guest || 'swap_size_mb' in config,
         schedule: 'schedule' in config,
       }).toEqual({ withinSuspendLimit: true, swap: false, schedule: false });
@@ -566,7 +570,7 @@ describe('cl:FlyMachineProvider', () => {
       const api = new FakeMachinesApi();
       const failing = vi.fn<typeof fetch>(async (input, init) =>
         requestUrl(input).endsWith('/machines') && init?.method === 'POST'
-          ? new Response(JSON.stringify({ error: 'capacity' }), { status: 503 })
+          ? Response.json({ error: 'capacity' }, { status: 503 })
           : api.fetch(input, init),
       );
 
@@ -713,9 +717,12 @@ describe('cl:FlyMachineProvider', () => {
         }),
       });
       const refusals = [
-        new Response(JSON.stringify({ error: 'token refused' }), {
-          status: 401,
-        }),
+        Response.json(
+          { error: 'token refused' },
+          {
+            status: 401,
+          },
+        ),
       ];
       const provider = bound(
         interposed(api, (path) =>
@@ -832,9 +839,12 @@ describe('cl:FlyMachineProvider', () => {
       [
         'a machine whose start conflicts with one under way',
         'stopped',
-        new Response(JSON.stringify({ error: 'already starting' }), {
-          status: 409,
-        }),
+        Response.json(
+          { error: 'already starting' },
+          {
+            status: 409,
+          },
+        ),
       ],
     ])('should wait for %s', async (_, state, startAnswer) => {
       const app = heldApp({
@@ -1150,7 +1160,7 @@ describe('cl:FlyMachineProvider', () => {
         config: {
           metadata: MANAGED_METADATA,
           services: [AGENT_SERVICE],
-          guest: { cpu_kind: 'performance', cpus: 4, memory_mb: 32768 },
+          guest: { cpu_kind: 'performance', cpus: 4, memory_mb: 32_768 },
         },
       });
     });
@@ -1169,7 +1179,7 @@ describe('cl:FlyMachineProvider', () => {
       expect(api.apps.alpha?.machines[0]).toMatchObject({
         instance_id: 'resized-run',
         config: {
-          guest: { cpu_kind: 'performance', cpus: 4, memory_mb: 32768 },
+          guest: { cpu_kind: 'performance', cpus: 4, memory_mb: 32_768 },
           mounts: [GROWING_MOUNT],
         },
       });
@@ -1189,14 +1199,12 @@ describe('cl:FlyMachineProvider', () => {
       };
       const api = interposed(new FakeMachinesApi({ alpha: app }), (path) =>
         path === '/v1/apps/alpha/volumes/vol_1'
-          ? new Response(JSON.stringify({ id: 'vol_1', size_gb: 10 }))
+          ? Response.json({ id: 'vol_1', size_gb: 10 })
           : path === '/v1/apps/alpha/volumes/vol_1/extend'
-            ? new Response(
-                JSON.stringify({
-                  needs_restart: false,
-                  volume: { id: 'vol_1', size_gb: 60 },
-                }),
-              )
+            ? Response.json({
+                needs_restart: false,
+                volume: { id: 'vol_1', size_gb: 60 },
+              })
             : undefined,
       );
       const provider = bound(api);
@@ -1268,9 +1276,12 @@ describe('cl:FlyMachineProvider', () => {
       const provider = bound(
         interposed(new FakeMachinesApi(), (path) =>
           path === '/v1/apps/ava'
-            ? new Response(JSON.stringify({ error: 'malformed request' }), {
-                status: 422,
-              })
+            ? Response.json(
+                { error: 'malformed request' },
+                {
+                  status: 422,
+                },
+              )
             : undefined,
         ),
       );
@@ -1284,9 +1295,12 @@ describe('cl:FlyMachineProvider', () => {
       const provider = bound(
         interposed(new FakeMachinesApi(), (path) =>
           path === '/v1/apps/ava'
-            ? new Response(JSON.stringify({ error: 'unauthorized' }), {
-                status: 403,
-              })
+            ? Response.json(
+                { error: 'unauthorized' },
+                {
+                  status: 403,
+                },
+              )
             : undefined,
         ),
       );
@@ -1302,12 +1316,13 @@ describe('cl:FlyMachineProvider', () => {
 
     it('should keep an authentication failure when the token itself is refused', async () => {
       const provider = bound(
-        interposed(
-          new FakeMachinesApi(),
-          () =>
-            new Response(JSON.stringify({ error: 'unauthorized' }), {
+        interposed(new FakeMachinesApi(), () =>
+          Response.json(
+            { error: 'unauthorized' },
+            {
               status: 403,
-            }),
+            },
+          ),
         ),
       );
 

@@ -28,10 +28,12 @@ export function createCommandCancellation(
   const controller = new AbortController();
   let interruptions = 0;
   const cancel = (): void => {
-    if (!controller.signal.aborted) {
-      process.exitCode = CANCELLED_EXIT_CODE;
-      controller.abort(cancellationReason());
+    if (controller.signal.aborted) {
+      return;
     }
+
+    process.exitCode = CANCELLED_EXIT_CODE;
+    controller.abort(cancellationReason());
   };
   const interrupt = (): void => {
     interruptions += 1;
@@ -67,7 +69,7 @@ function forceExit(onForce: () => void): void {
       process.stdin.setRawMode(false);
     }
     if (process.stderr.isTTY) {
-      process.stderr.write('\u001b[?25h');
+      process.stderr.write('\u{1B}[?25h');
     }
     onForce();
   } catch {

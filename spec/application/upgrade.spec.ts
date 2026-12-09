@@ -143,7 +143,7 @@ function toolOf(name: string, installedAt?: string): EnvironmentTool {
     account: 'linuxbrew',
     executables: [name],
     source: { kind: 'brew', formula: name },
-    ...(installedAt ? { installedAt } : {}),
+    ...(installedAt && { installedAt }),
   };
 }
 

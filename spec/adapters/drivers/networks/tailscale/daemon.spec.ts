@@ -110,7 +110,7 @@ describe('fn:enrollTailnet', () => {
             '--exit-node=100.64.0.1',
             '--hostname=workstation',
           ]),
-          timeoutMs: 120000,
+          timeoutMs: 120_000,
         }),
         { kind: 'secret', value: authKey, as: 'shm-file' },
       ],

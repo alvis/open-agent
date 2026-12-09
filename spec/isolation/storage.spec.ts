@@ -95,7 +95,7 @@ function findBreaches(source: string): Breach[] {
   const lines = source.split('\n');
   const paragraphs = lines.flatMap((text, index) =>
     text.trim() !== '' && (index === 0 || lines[index - 1]?.trim() === '')
-      ? [{ line: index + 1, text: paragraphFrom(lines, index) }]
+      ? { line: index + 1, text: paragraphFrom(lines, index) }
       : [],
   );
   const branches = paragraphs

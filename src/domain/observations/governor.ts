@@ -17,10 +17,10 @@ const SOURCE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** a hashed session identifier, as the governor records it */
 const SESSION_HASH = /^[0-9a-f]{64}$/;
 
-const ADAPTER_ACTIONS: readonly unknown[] = [
+const ADAPTER_ACTIONS: ReadonlySet<unknown> = new Set([
   'apply-deadline',
   'enter-idle-form',
-];
+]);
 
 // every value of the axis, keyed so a value added to the axis fails typecheck
 // here until the reader accepts it
@@ -176,7 +176,7 @@ function isAdapterResult(value: unknown): value is AdapterResult {
   return (
     isRecord(value) &&
     isRecordedInstant(value.at) &&
-    ADAPTER_ACTIONS.includes(value.action) &&
+    ADAPTER_ACTIONS.has(value.action) &&
     (value.result === undefined) !== (value.failure === undefined) &&
     (value.result === undefined || isRecordedText(value.result)) &&
     (value.failure === undefined || isRecordedText(value.failure))

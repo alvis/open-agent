@@ -254,13 +254,11 @@ describe('Claude native configuration', () => {
       await expect(configureClaude(guestOf(sprite), {})).rejects.toEqual(
         expect.objectContaining({
           code: 'INPUT',
-          ...(hasCause
-            ? {
-                cause: expect.any(SyntaxError),
-                causeVisibility: 'private',
-                message: expect.not.stringContaining('private-body'),
-              }
-            : {}),
+          ...(hasCause && {
+            cause: expect.any(SyntaxError),
+            causeVisibility: 'private',
+            message: expect.not.stringContaining('private-body'),
+          }),
         }),
       );
       expect(

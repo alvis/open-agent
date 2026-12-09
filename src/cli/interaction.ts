@@ -148,7 +148,7 @@ function createPromptPresenter(
     backLabel?: string,
   ): Promise<T> => {
     if (state.disposed || port.signal.aborted) {
-      return Promise.reject(new InteractionExit('cancel'));
+      throw new InteractionExit('cancel');
     }
 
     return new Promise<T>((resolve, reject) => {

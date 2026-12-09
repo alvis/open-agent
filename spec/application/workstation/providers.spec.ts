@@ -189,7 +189,7 @@ describe('fn:locateProvider', () => {
     const result = await driveInk(
       async (interaction) =>
         locateProvider(wired, { command: 'show', options }, interaction),
-      [{ waitFor: 'Select a provider', input: ['\x1b[B', '\r'] }],
+      [{ waitFor: 'Select a provider', input: ['\u{1B}[B', '\r'] }],
     );
 
     expect(result).toMatchObject({ result: 'sprite', matchedSteps: 1 });

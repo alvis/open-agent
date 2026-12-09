@@ -163,7 +163,7 @@ describe('fn:retainAcceptedCredential', () => {
         request,
         provider: 'sprite',
         credential,
-        ...(withInteraction ? { interaction } : {}),
+        ...(withInteraction && { interaction }),
       });
 
       expect(retained).toEqual(result);
@@ -254,7 +254,7 @@ describe('fn:enterCommandCredential', () => {
       const credential = await enterCommandCredential(dependencies, {
         request: { ...REQUEST, options },
         provider: 'sprite',
-        ...(withInteraction ? { interaction } : {}),
+        ...(withInteraction && { interaction }),
       });
 
       expect(credential).toEqual({});

@@ -37,7 +37,7 @@ export function resolveProxyEndpoints(baseUrl: string): GatewayEndpoints {
     .slice(0, segments.findLastIndex((segment) => segment.length > 0) + 1)
     .join('/')
     .replace(/\/v1$/, '');
-  const root = url.toString().replace(/\/$/, '');
+  const root = url.href.replace(/\/$/, '');
 
   return { root, versioned: `${root}/v1`, models: `${root}/v1/models` };
 }

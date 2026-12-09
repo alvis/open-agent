@@ -228,16 +228,11 @@ export class RunitServiceControl implements GuestServiceControl {
    * runs one library call and fails unless it exits 0
    * @param action what the call does, for the error
    * @param call the function and its arguments
-   * @param timeoutMs longest the call may take
    * @returns its output
    * @throws {Error} when the call exits non-zero
    */
-  async #call(
-    action: string,
-    call: LibraryCall,
-    timeoutMs = CONTROL_LIMIT_MS,
-  ): Promise<{ stdout: string }> {
-    const result = await this.#run(this.#argv(call), timeoutMs);
+  async #call(action: string, call: LibraryCall): Promise<{ stdout: string }> {
+    const result = await this.#run(this.#argv(call), CONTROL_LIMIT_MS);
     if (result.exitCode !== 0) {
       const reason = result.stderr.trim() || `exit ${result.exitCode}`;
 

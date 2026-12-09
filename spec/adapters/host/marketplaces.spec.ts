@@ -52,7 +52,7 @@ describe('fn:classifyMarketplaceSource', () => {
       const result = await classifyMarketplaceSource({
         ...lookup,
         source,
-        ...(accessToken ? { accessToken } : {}),
+        ...(accessToken && { accessToken }),
       });
 
       expect(result).toEqual({
@@ -67,7 +67,7 @@ describe('fn:classifyMarketplaceSource', () => {
       const options = {
         headers: {
           Accept: 'application/vnd.github+json',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
         },
         signal: expect.any(AbortSignal),
         redirect: 'error',

@@ -643,7 +643,7 @@ describe('cmd:show', () => {
       [
         { waitFor: 'Workstation action', input: 'Upgrade tools' },
         { waitFor: 'Search: Upgrade tools', input: '\r' },
-        { waitFor: 'Tools to upgrade', input: '\x1b' },
+        { waitFor: 'Tools to upgrade', input: '\u{1B}' },
         { waitFor: 'Workstation action', input: '\r' },
       ],
     );
@@ -835,7 +835,7 @@ describe('cmd:show', () => {
         }),
       [
         { waitFor: 'Select a workstation', input: '\r' },
-        { waitFor: 'Workstation action', input: '\x1b' },
+        { waitFor: 'Workstation action', input: '\u{1B}' },
         { waitFor: 'Select a workstation', input: '\r' },
         { waitFor: 'Workstation action', input: '\r' },
       ],
@@ -862,7 +862,7 @@ describe('cmd:show', () => {
       [
         { waitFor: 'Workstation action', input: 'Configure a section' },
         { waitFor: 'Search: Configure a section', input: '\r' },
-        { waitFor: 'Choose setup section', input: '\x1b' },
+        { waitFor: 'Choose setup section', input: '\u{1B}' },
         { waitFor: 'Workstation action', input: '\r' },
       ],
     );

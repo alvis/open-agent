@@ -164,11 +164,10 @@ describe('fn:createCommandCancellation interruption', () => {
           if (property === 'on') {
             return target.on.bind(target);
           }
-          if (property === 'off') {
-            return target.off.bind(target);
-          }
 
-          return Reflect.get(target, property, receiver);
+          return property === 'off'
+            ? target.off.bind(target)
+            : Reflect.get(target, property, receiver);
         },
       }),
     );
@@ -187,7 +186,7 @@ describe('fn:createCommandCancellation interruption', () => {
         exitCode: actualProcess.exitCode,
       }).toEqual({
         rawModes: [[false]],
-        writes: ['stderr:\u001b[?25h', 'stdout:', 'stderr:'],
+        writes: ['stderr:\u{1B}[?25h', 'stdout:', 'stderr:'],
         onForce: [[]],
         exits: [[130]],
         exitCode: 130,

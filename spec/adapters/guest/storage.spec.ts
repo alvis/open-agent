@@ -46,20 +46,16 @@ const PARAMS = {
 // --- HELPERS --- //
 
 /**
- * builds a guest whose one command answers with an exit status and output
- * @param exitCode the command's exit status
+ * builds a guest whose one command succeeds and prints the given output
  * @param stdout what the command prints
  * @returns the guest and its command recorder
  */
-function guestAnswering(
-  exitCode: number,
-  stdout: string,
-): {
+function guestAnswering(stdout: string): {
   guest: GuestChannel;
   exec: ReturnType<typeof vi.fn<GuestChannel['exec']>>;
 } {
   const exec = vi.fn<GuestChannel['exec']>(async () => ({
-    exitCode,
+    exitCode: 0,
     stdout,
     stderr: '',
   }));
@@ -122,7 +118,6 @@ async function shellGuest(
 describe('fn:inspectStorage', () => {
   it('should measure the storage path and read the watcher state as root in one command', async () => {
     const { guest, exec } = guestAnswering(
-      0,
       `${MEASURE}\n--- storage.json\n${JSON.stringify(STATE)}`,
     );
 
@@ -159,7 +154,7 @@ describe('fn:inspectStorage', () => {
   });
 
   it('should report no last growth when the watcher never recorded a state', async () => {
-    const { guest } = guestAnswering(0, `${MEASURE}\n`);
+    const { guest } = guestAnswering(`${MEASURE}\n`);
 
     await expect(inspectStorage(guest, PARAMS)).resolves.toEqual({
       sizeGb: 20,

@@ -254,7 +254,7 @@ function handleSearchInput<V extends string>({
   key,
   context,
 }: MultiSelectInputParams<V>): void {
-  if (key.backspace || input === '\u007f') {
+  if (key.backspace || input === '\u{7F}') {
     context.setQuery((value) => value.slice(0, -1));
   } else if (!key.ctrl && !key.meta && input && isPrintableInput(input)) {
     context.setQuery((value) => value + input);

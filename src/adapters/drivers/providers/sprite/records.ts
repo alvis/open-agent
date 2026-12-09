@@ -18,10 +18,10 @@ export function toRecord(sprite: Sprite): WorkstationRecord {
     id: sprite.id ?? '',
     name: sprite.name,
     organization: sprite.organizationName ?? '',
-    ...(sprite.createdAt ? { createdAt: sprite.createdAt.toISOString() } : {}),
+    ...(sprite.createdAt && { createdAt: sprite.createdAt.toISOString() }),
     state: sprite.status ?? 'unknown',
     machine: SPRITE_MACHINE,
-    ...(sprite.url ? { url: sprite.url } : {}),
+    ...(sprite.url && { url: sprite.url }),
     metadata: readMetadataLabels(sprite.labels),
   };
 }

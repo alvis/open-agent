@@ -180,21 +180,21 @@ export function assertRuntimeEnv(
   ]);
   const names = Object.keys(environment);
   const malformed = names.filter((name) => !/^[A-Z_a-z]\w*$/.test(name));
-  if (malformed.length) {
+  if (malformed.length > 0) {
     throw new CommandFault({
       code: 'INPUT',
       message: `Runtime environment contains names a shell cannot export: ${malformed.join(', ')}`,
     });
   }
   const rejected = names.filter((name) => forbidden.has(name));
-  if (rejected.length) {
+  if (rejected.length > 0) {
     throw new CommandFault({
       code: 'INPUT',
       message: `Runtime environment contains restricted keys: ${rejected.join(', ')}`,
     });
   }
   const reserved = names.filter((name) => name.startsWith('OA_'));
-  if (reserved.length) {
+  if (reserved.length > 0) {
     throw new CommandFault({
       code: 'INPUT',
       message: `Runtime environment contains keys open-agent reserves for its guest programs: ${reserved.join(', ')}; rename them without the OA_ prefix`,
@@ -236,15 +236,16 @@ async function runGithubCommand(params: {
     ],
     token ? { secret: { value: token, as: 'stdin' } } : {},
   );
-  if (result.exitCode !== 0) {
-    const detail = redactResolved(result.stderr)
-      .replace(/\p{Cc}/gu, ' ')
-      .trim()
-      .slice(0, GITHUB_DIAGNOSTIC_LIMIT);
-    const explanation = detail ? ': ' + detail : '.';
-    throw new CommandFault({
-      code: 'PROVIDER',
-      message: `GitHub (${user}) ${args.join(' ')} failed (exit ${result.exitCode})${explanation}`,
-    });
+  if (result.exitCode === 0) {
+    return;
   }
+  const detail = redactResolved(result.stderr)
+    .replace(/\p{Cc}/gu, ' ')
+    .trim()
+    .slice(0, GITHUB_DIAGNOSTIC_LIMIT);
+  const explanation = detail ? ': ' + detail : '.';
+  throw new CommandFault({
+    code: 'PROVIDER',
+    message: `GitHub (${user}) ${args.join(' ')} failed (exit ${result.exitCode})${explanation}`,
+  });
 }

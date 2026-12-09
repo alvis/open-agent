@@ -28,7 +28,7 @@ export const IDLE_STEP = 'governor:directories';
 const SESSION_HOLD_SOURCE = 'session';
 
 /** time, in milliseconds, a hold command gets to start beyond its event's budget */
-const HOLD_SLACK_MS = 2_000;
+const HOLD_SLACK_MS = 2000;
 
 /** longest a hold command runs */
 const HOLD_LIMIT_MS = AWAKE_DEADLINE_MS + HOLD_SLACK_MS;

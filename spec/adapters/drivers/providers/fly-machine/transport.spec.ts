@@ -5,10 +5,13 @@ import { InteractionExit } from '#kernel/navigation';
 import { OperationContext, withOperation } from '#kernel/operation';
 
 function refused(retryAfter: string): Response {
-  return new Response(JSON.stringify({ error: 'rate limited' }), {
-    status: 429,
-    headers: { 'retry-after': retryAfter },
-  });
+  return Response.json(
+    { error: 'rate limited' },
+    {
+      status: 429,
+      headers: { 'retry-after': retryAfter },
+    },
+  );
 }
 
 describe('Fly request transport', () => {
@@ -47,14 +50,14 @@ describe('Fly request transport', () => {
     'should hold a rate-limited retry for the requested %s',
     async (format) => {
       const retryAfter =
-        format === 'seconds' ? '5' : new Date(Date.now() + 5_000).toUTCString();
+        format === 'seconds' ? '5' : new Date(Date.now() + 5000).toUTCString();
       const controller = new AbortController();
       const fetch = vi.fn<typeof globalThis.fetch>(async () =>
         refused(retryAfter),
       );
       vi.stubGlobal('fetch', fetch);
       const operation = new OperationContext({ signal: controller.signal });
-      const cancel = setTimeout(() => controller.abort(), 1_200);
+      const cancel = setTimeout(() => controller.abort(), 1200);
 
       try {
         await expect(
@@ -75,7 +78,7 @@ describe('Fly request transport', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => replies.shift()!);
     vi.stubGlobal('fetch', fetch);
     const operation = new OperationContext({ signal: controller.signal });
-    const cancel = setTimeout(() => controller.abort(), 1_200);
+    const cancel = setTimeout(() => controller.abort(), 1200);
 
     try {
       await expect(

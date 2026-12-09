@@ -29,7 +29,7 @@ export interface OsImage {
   id: string;
   /** reference the provider passes when it creates a machine; absent when the provider boots its own image and takes none */
   ref?: string;
-  /** family of the image */
+  /** OS family whose shell, packages and services setup uses on the image */
   family: OsFamilyId;
   /** distribution and release; absent when the provider picks the release, so only the guest can tell */
   release?: Pick<OsRelease, 'id' | 'versionId'>;

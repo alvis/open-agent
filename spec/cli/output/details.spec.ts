@@ -195,7 +195,7 @@ describe('fn:humanResultDetails', () => {
           usedGb: null,
           usedPercent: 90,
           policy: { state: 'on', stepGb: 10, thresholdPercent: 80 },
-          lastGrowth: { at: 'now\u001b[2J', targetGb: 20, outcome: 'grown' },
+          lastGrowth: { at: 'now\u{1B}[2J', targetGb: 20, outcome: 'grown' },
         },
       },
     });

@@ -163,7 +163,7 @@ describe('command route dispatch', () => {
         dependencies,
         request: {
           command,
-          ...(machine === undefined ? {} : { machine }),
+          ...(machine !== undefined && { machine }),
           options: expect.objectContaining(options),
         },
         state: { emitted: false, command: null, errors: [] },

@@ -15,7 +15,7 @@ import type { GuestChannel } from '#application/ports/guest-channel';
 /** the permission bits of the machine information file and of the name record: readable by every account, written by root alone */
 const WORKSTATION_LABEL_MODE = 0o644;
 
-const LABEL_LINE = new RegExp(`^\\s*${MACHINE_INFO_LABEL_KEY}\\s*=`);
+const LABEL_LINE = new RegExp(String.raw`^\s*${MACHINE_INFO_LABEL_KEY}\s*=`);
 
 /**
  * names the guest after its workstation, so the agent reports the workstation

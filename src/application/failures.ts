@@ -128,9 +128,8 @@ function errorCode(error: Error): CommandErrorCode {
   if (isCancellation(error)) {
     return 'CANCELLED';
   }
-  if (error instanceof ProviderFault) {
-    return PROVIDER_FAILURE_CODES[error.code];
-  }
 
-  return 'UNEXPECTED';
+  return error instanceof ProviderFault
+    ? PROVIDER_FAILURE_CODES[error.code]
+    : 'UNEXPECTED';
 }

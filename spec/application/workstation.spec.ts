@@ -106,7 +106,9 @@ describe('fn:runCommand', () => {
     const stages: string[] = [];
     const operation = new OperationContext({
       signal: new AbortController().signal,
-      onStage: ({ stage, event }) => stages.push(`${stage}:${event}`),
+      onStage: ({ stage, event }) => {
+        stages.push(`${stage}:${event}`);
+      },
     });
 
     const result = await runCommand(

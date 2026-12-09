@@ -173,7 +173,7 @@ describe('scoped setup', () => {
             interaction,
           }),
         [
-          { waitFor: 'Managed tools', input: '\x1b' },
+          { waitFor: 'Managed tools', input: '\u{1B}' },
           { waitFor: 'Choose setup section', input: 'Git / Jujutsu' },
           { waitFor: 'Search: Git / Jujutsu', input: '\r' },
           { waitFor: 'Git commit identity', input: 'Skip Git' },
@@ -232,12 +232,12 @@ describe('scoped setup', () => {
           }),
         [
           { waitFor: 'Select plugin harness', input: '\r' },
-          { waitFor: 'Claude plugin action', input: '\x1b' },
+          { waitFor: 'Claude plugin action', input: '\u{1B}' },
           { waitFor: 'Select plugin harness', input: 'Codex' },
           { waitFor: 'Search: Codex', input: '\r' },
           { waitFor: 'Codex plugin action', input: 'Disable plugin' },
           { waitFor: 'Search: Disable plugin', input: '\r' },
-          { waitFor: 'Native plugin identity:', input: '\x1b' },
+          { waitFor: 'Native plugin identity:', input: '\u{1B}' },
           { waitFor: 'Codex plugin action', input: 'Disable plugin' },
           { waitFor: 'Search: Disable plugin', input: '\r' },
           { waitFor: 'Native plugin identity:', input: 'coding@alvis' },

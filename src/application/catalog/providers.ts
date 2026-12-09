@@ -50,7 +50,7 @@ export async function providersHolding(
 
   return {
     holders: answers.flatMap((answer) =>
-      'isHolder' in answer && answer.isHolder ? [answer.id] : [],
+      'isHolder' in answer && answer.isHolder ? answer.id : [],
     ),
     failures: answers.flatMap((answer) =>
       'failure' in answer ? [answer.failure] : [],

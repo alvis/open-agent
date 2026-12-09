@@ -84,7 +84,7 @@ export function createInspection(context: {
       return {
         ...settleInspectionResults({ environment, updates }, probes),
         governor,
-        ...(boot ? { boot } : {}),
+        ...(boot && { boot }),
       };
     },
     // a restart that waits for an idle agent reads the governor alone

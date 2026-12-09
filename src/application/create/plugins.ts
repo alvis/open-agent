@@ -25,7 +25,7 @@ export function describePluginSelections(
   harnesses: readonly HarnessId[],
 ): string[] {
   const describe = (choices: string[]): string =>
-    choices.length ? choices.join(', ') : 'none';
+    choices.length > 0 ? choices.join(', ') : 'none';
 
   return harnesses.map(
     (id) =>
@@ -178,7 +178,7 @@ function appendHarnessChoice(
       ...selected.harnesses,
       [harness]: { ...current, [field]: [...current[field], value] },
     },
-    reuseMarketplaces: isOverride ? false : selected.reuseMarketplaces,
-    reuseMarketplacesSet: isOverride ? true : selected.reuseMarketplacesSet,
+    reuseMarketplaces: !isOverride && selected.reuseMarketplaces,
+    reuseMarketplacesSet: isOverride || selected.reuseMarketplacesSet,
   };
 }

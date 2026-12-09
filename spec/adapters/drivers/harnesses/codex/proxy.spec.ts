@@ -118,7 +118,7 @@ describe('Codex native configuration', () => {
             user_field: 'retained',
             command: '/usr/bin/cat',
             args: [CODEX_TOKEN],
-            timeout_ms: 5_000,
+            timeout_ms: 5000,
           },
         },
       },

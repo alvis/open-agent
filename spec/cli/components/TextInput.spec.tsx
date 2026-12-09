@@ -11,7 +11,7 @@ describe('rc:TextInput', () => {
       <TextInput label="Pasted value" onCancel={vi.fn()} onSubmit={onSubmit} />,
     );
     try {
-      for (const input of ['\x18', '\x1bq', '\t', 'first\nsecond\rthird']) {
+      for (const input of ['\u{18}', '\u{1B}q', '\t', 'first\nsecond\rthird']) {
         act(() => view.stdin.write(input));
       }
       act(() => view.stdin.write('\r'));
@@ -66,7 +66,14 @@ describe('rc:TextInput', () => {
         submissions: [],
         frame: expect.stringContaining('use-the-accepted-value'),
       });
-      for (const key of ['\x01', '\x1b[3~', '\x1b[3~', '\x1b[3~', 'ok', '\r']) {
+      for (const key of [
+        '\u{1}',
+        '\u{1B}[3~',
+        '\u{1B}[3~',
+        '\u{1B}[3~',
+        'ok',
+        '\r',
+      ]) {
         act(() => view.stdin.write(key));
       }
 
@@ -87,13 +94,13 @@ describe('rc:TextInput', () => {
       behavior: 'bound arrow movement while inserting at the selected position',
       initial: 'ab',
       keys: [
-        '\x1b[D',
-        '\x1b[D',
-        '\x1b[D',
-        '\x1b[C',
+        '\u{1B}[D',
+        '\u{1B}[D',
+        '\u{1B}[D',
+        '\u{1B}[C',
         'X',
-        '\x1b[C',
-        '\x1b[C',
+        '\u{1B}[C',
+        '\u{1B}[C',
         'Y',
       ],
       expected: 'aXbY',
@@ -102,13 +109,13 @@ describe('rc:TextInput', () => {
       behavior:
         'support beginning, end, backward, and forward editing shortcuts',
       initial: 'ab',
-      keys: ['\x02', 'X', '\x06', 'Y', '\x01', 'S', '\x05', 'E'],
+      keys: ['\u{2}', 'X', '\u{6}', 'Y', '\u{1}', 'S', '\u{5}', 'E'],
       expected: 'SaXbYE',
     },
     {
       behavior: 'delete whole graphemes without deleting before the beginning',
       initial: 'a👩‍💻b',
-      keys: ['\x1b[D', '\x7f', '\x1b[3~', '\x01', '\x08'],
+      keys: ['\u{1B}[D', '\u{7F}', '\u{1B}[3~', '\u{1}', '\u{8}'],
       expected: 'a',
     },
   ])('should $behavior', ({ initial, keys, expected }) => {
@@ -146,12 +153,12 @@ describe('rc:TextInput', () => {
     );
     try {
       expect(view.lastFrame()).toContain('Git name: ac│');
-      act(() => view.stdin.write('\x1b[D'));
+      act(() => view.stdin.write('\u{1B}[D'));
       act(() => view.stdin.write('b'));
       expect(view.lastFrame()).toContain('Git name: ab│c');
       act(() => view.stdin.write('\r'));
       expect(onSubmit).toHaveBeenCalledWith('abc');
-      expect(view.lastFrame()).not.toContain('\u001b');
+      expect(view.lastFrame()).not.toContain('\u{1B}');
     } finally {
       view.unmount();
     }

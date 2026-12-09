@@ -6,8 +6,8 @@ import { ProviderFault } from '#kernel/provider-fault';
 import type { FlyApi } from './api';
 
 const DELETE_TIMEOUT_MS = 120_000;
-const DELETE_POLL_MS = 2_000;
-const MILLISECONDS_PER_SECOND = 1_000;
+const DELETE_POLL_MS = 2000;
+const MILLISECONDS_PER_SECOND = 1000;
 
 /**
  * waits until a deleted app is no longer listed

@@ -54,7 +54,7 @@ export async function classifyMarketplaceSource(
   }
   const headers = {
     Accept: 'application/vnd.github+json',
-    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
   };
   const repositoryResponse = await runOperation(async () =>
     fetch(`${GITHUB_API}/repos/${repository.owner}/${repository.name}`, {
@@ -170,11 +170,13 @@ async function classifyManifest(
     !isRecord(manifest) ||
     typeof manifest.name !== 'string' ||
     !Array.isArray(manifest.plugins) ||
-    !manifest.plugins.every(
+    manifest.plugins.some(
       (plugin: unknown) =>
-        isRecord(plugin) &&
-        typeof plugin.name === 'string' &&
-        plugin.source !== undefined,
+        !(
+          isRecord(plugin) &&
+          typeof plugin.name === 'string' &&
+          plugin.source !== undefined
+        ),
     )
   ) {
     return {

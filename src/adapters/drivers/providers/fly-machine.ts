@@ -75,7 +75,7 @@ interface FlySession {
 
 /** an app verified to be an open-agent workstation */
 interface VerifiedWorkstation {
-  /** the app */
+  /** the Fly app named after the workstation */
   app: FlyApp;
   /** its single managed machine */
   machine: FlyMachine;

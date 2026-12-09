@@ -125,9 +125,6 @@ function serializeValue(value: unknown): JsonValue | undefined {
 
     return values.map((nested) => serializeValue(nested) ?? null);
   }
-  if (typeof value === 'object') {
-    return serializeObject(value);
-  }
 
-  return undefined;
+  return typeof value === 'object' ? serializeObject(value) : undefined;
 }

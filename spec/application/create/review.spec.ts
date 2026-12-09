@@ -107,7 +107,7 @@ describe('fn:reviewCreatePlan', () => {
               committerName: 'Author',
               committerEmail: 'author@example.test',
             },
-            ...(usesExitNode ? { enrollmentKey: 'enrollment-key' } : {}),
+            ...(usesExitNode && { enrollmentKey: 'enrollment-key' }),
           },
           plugins,
           preflight: { checks: [], reminders: [] },

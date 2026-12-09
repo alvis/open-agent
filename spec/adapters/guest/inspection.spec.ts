@@ -30,11 +30,13 @@ const MEASURE = [
  * catalogue and a measurable storage
  * @param environment the environment setup recorded
  * @param storageExit status the storage probe exits with, 0 when df measures the storage
+ * @param hubStatus what the gateway readiness probe prints, an HTTP status when the gateway answers
  * @returns a guest channel answering every probe the inspection runs
  */
 function inspectionGuest(
   environment: GuestEnvironment = environmentOf(PROFILE),
   storageExit = 0,
+  hubStatus = '204',
 ): GuestChannel {
   return {
     services: {
@@ -49,7 +51,7 @@ function inspectionGuest(
         ? { exitCode: storageExit, stdout: MEASURE, stderr: '' }
         : {
             exitCode: 0,
-            stdout: args.includes('oa-hub') ? '204' : '[]',
+            stdout: args.includes('oa-hub') ? hubStatus : '[]',
             stderr: '',
           },
     spawn: () => {
@@ -205,5 +207,24 @@ describe('fn:createInspection', () => {
       { probe: 'storage', phase: 'started' },
       { probe: 'storage', phase: 'failed', durationMs: expect.any(Number) },
     ]);
+  });
+
+  it('should keep sibling evidence and report a proxy probe failure when the gateway answers with a malformed status', async () => {
+    const guest = inspectionGuest(environmentOf(PROFILE), 0, 'not-a-status');
+    const inspection = createGuestMechanics({ registry, defaults }).inspection;
+
+    const result = await inspection.inspect(guest);
+
+    expect(result).toMatchObject({
+      hub: {
+        reachable: false,
+        skipped: false,
+        reason: expect.stringMatching(/malformed/),
+      },
+      storage: expect.any(Object),
+      probeFailures: expect.arrayContaining([
+        { probe: 'proxy', reason: expect.stringMatching(/malformed/) },
+      ]),
+    });
   });
 });

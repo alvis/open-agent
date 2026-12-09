@@ -255,24 +255,19 @@ async function runObservedSetup(params: {
     issueCredential: async () => {
       calls.push('issue');
 
-      return Promise.resolve('minted-key');
+      return 'minted-key';
     },
     removeStaleDevice: async (_guest, stale) => {
       calls.push(
         `remove:${stale.recorded.deviceId}:${stale.management?.credential}`,
       );
-
-      return Promise.resolve();
     },
     enroll: async (_guest, enrollment) => {
       calls.push(
         `enroll:${enrollment.credential ? revealSecret(enrollment.credential) : ''}`,
       );
-
-      return Promise.resolve();
     },
-    status: async () =>
-      Promise.resolve({ online: true, skipped: false, dnsReady: true }),
+    status: async () => ({ online: true, skipped: false, dnsReady: true }),
   } satisfies DriverRegistry['networks']['tailscale'];
   await using directory = await mkdtempDisposable(
     join(tmpdir(), 'open-agent-setup-observed-'),
@@ -512,9 +507,7 @@ describe('fn:setupNetwork', () => {
 
   it('should enroll a network that has a daemon and no inputs without a credential', async () => {
     const status: NetworkStatus = { online: true, skipped: false };
-    const enroll = vi.fn<NetworkDriver['enroll']>(async () =>
-      Promise.resolve(),
-    );
+    const enroll = vi.fn<NetworkDriver['enroll']>(async () => {});
     const network = {
       ...registry.networks.tailscale,
       displayName: 'Daemon only',
@@ -522,7 +515,7 @@ describe('fn:setupNetwork', () => {
       tools: [],
       daemon: DAEMON,
       enroll,
-      status: async () => Promise.resolve({ ...status, dnsReady: true }),
+      status: async () => ({ ...status, dnsReady: true }),
     } satisfies DriverRegistry['networks']['tailscale'];
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-setup-daemon-only-'),
@@ -573,7 +566,7 @@ describe('fn:setupNetwork', () => {
       enrolled: true,
     });
 
-    expect(calls.map((call) => call.split(':')[0])).toEqual(['enroll']);
+    expect(calls.map((call) => call.split(':', 1)[0])).toEqual(['enroll']);
   });
 
   it('should not remove a device the environment recorded for another network', async () => {
@@ -582,7 +575,7 @@ describe('fn:setupNetwork', () => {
       enrolled: false,
     });
 
-    expect(calls.map((call) => call.split(':')[0])).toEqual([
+    expect(calls.map((call) => call.split(':', 1)[0])).toEqual([
       'issue',
       'enroll',
     ]);
@@ -671,8 +664,8 @@ describe('fn:setupNetwork', () => {
 describe('fn:verifySetupExitNode', () => {
   it('should resolve an enabled exit node using the selected network account and management key', async () => {
     const node = { id: 'node-1', name: 'office', ip: '100.64.0.10' };
-    const verifyExitNode = vi.fn<NetworkDriver['verifyExitNode']>(async () =>
-      Promise.resolve(node),
+    const verifyExitNode = vi.fn<NetworkDriver['verifyExitNode']>(
+      async () => node,
     );
     const network = {
       ...registry.networks.tailscale,
@@ -740,8 +733,8 @@ describe('fn:verifySetupExitNode', () => {
   ])(
     'should not verify an exit node with $reason',
     async ({ supportsExitNode, enabled, account, selector }) => {
-      const verifyExitNode = vi.fn<NetworkDriver['verifyExitNode']>(async () =>
-        Promise.resolve({ id: 'node-1', name: 'office', ip: '100.64.0.10' }),
+      const verifyExitNode = vi.fn<NetworkDriver['verifyExitNode']>(
+        async () => ({ id: 'node-1', name: 'office', ip: '100.64.0.10' }),
       );
       const network = {
         ...registry.networks.tailscale,

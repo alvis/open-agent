@@ -58,7 +58,7 @@ describe('fn:exposeWhenServing readiness', () => {
 
     expect(failure).toBeInstanceOf(ReadinessFault);
     if (!(failure instanceof ReadinessFault)) {
-      throw new Error('Expected readiness failure');
+      throw new TypeError('Expected readiness failure');
     }
     expect(failure.readiness.ready).toBe(false);
     expect(failure.readiness.failures).toContain('maintenance cron service');

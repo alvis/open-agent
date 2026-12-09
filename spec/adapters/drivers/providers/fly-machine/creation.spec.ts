@@ -32,7 +32,7 @@ function reply(body: unknown, status = 200): Response {
  * @param onRequest optional action at a request boundary
  * @returns requests observed in order
  */
-function useReplies(
+function stubReplies(
   replies: readonly Response[],
   onRequest?: (request: Request) => void,
 ): Request[] {
@@ -88,7 +88,7 @@ async function create(profile: WorkstationProfile = PROFILE): Promise<unknown> {
 
 describe('Fly app creation reconciliation', () => {
   it('should report a globally taken app name without deleting or looking up another account’s app', async () => {
-    const seen = useReplies([reply({ error: 'name already taken' }, 422)]);
+    const seen = stubReplies([reply({ error: 'name already taken' }, 422)]);
 
     await expect(create()).rejects.toMatchObject({
       machine: 'alpha',
@@ -99,7 +99,7 @@ describe('Fly app creation reconciliation', () => {
   });
 
   it('should report an indeterminate create when the failed write left a visible app', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({ error: 'request refused' }, 400),
       reply({
         id: 'app-1',
@@ -121,7 +121,7 @@ describe('Fly app creation reconciliation', () => {
   });
 
   it('should report an unknown outcome when reconciliation cannot read the app', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply({ error: 'request refused' }, 400),
       reply({ error: 'lookup forbidden' }, 403),
     ]);
@@ -138,7 +138,7 @@ describe('Fly app creation reconciliation', () => {
   });
 
   it('should accept concurrent removal of its app during cleanup and confirm absence', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply(undefined, 204),
       reply({ error: 'volume unavailable' }, 400),
       reply({ error: 'already removed' }, 404),
@@ -160,7 +160,7 @@ describe('Fly app creation reconciliation', () => {
 
   it('should reconcile a cancelled app create outside the cancelled operation', async () => {
     const controller = new AbortController();
-    const seen = useReplies(
+    const seen = stubReplies(
       [reply(undefined, 204), reply({ error: 'missing' }, 404)],
       ({ path }) => {
         if (path === '/v1/apps') {
@@ -181,7 +181,7 @@ describe('Fly app creation reconciliation', () => {
   });
 
   it('should report an unknown outcome when cleanup cannot remove its app', async () => {
-    const seen = useReplies([
+    const seen = stubReplies([
       reply(undefined, 204),
       reply({ error: 'volume unavailable' }, 400),
       reply({ error: 'delete refused' }, 403),
@@ -201,7 +201,7 @@ describe('Fly app creation reconciliation', () => {
 
   it('should clean up an app after cancellation during volume creation', async () => {
     const controller = new AbortController();
-    const seen = useReplies(
+    const seen = stubReplies(
       [
         reply(undefined, 204),
         reply({ id: 'volume-1' }),
@@ -231,7 +231,7 @@ describe('Fly app creation reconciliation', () => {
 
 describe('Fly machine selection before creation', () => {
   it('should refuse an unsupported machine before sending a provider request', async () => {
-    const seen = useReplies([]);
+    const seen = stubReplies([]);
     const profile = {
       ...PROFILE,
       options: { ...PROFILE.options, minCpus: 32, minMemoryGb: 256 },
@@ -298,7 +298,7 @@ describe('Fly storage at creation', () => {
   ])(
     'should create the volume at the $storage',
     async ({ options, sizeGb, growth }) => {
-      useReplies([
+      stubReplies([
         reply(undefined, 204),
         reply({ id: 'volume-1' }),
         reply({ id: 'machine-1', state: 'created' }),

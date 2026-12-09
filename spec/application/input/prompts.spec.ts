@@ -234,11 +234,10 @@ describe('fn:resolveInteractiveInputs', () => {
         if (message.includes('tailnet')) {
           return 'example-tailnet';
         }
-        if (message.includes('exit node')) {
-          return 'exit-node';
-        }
 
-        return 'https://proxy.example.test';
+        return message.includes('exit node')
+          ? 'exit-node'
+          : 'https://proxy.example.test';
       },
       secret: async ({ message, validate }) => {
         asked.push(message);
@@ -310,7 +309,7 @@ describe('fn:resolveInteractiveInputs', () => {
       [
         { waitFor: 'Workstation name', input: 'Bad_Name' },
         { waitFor: 'Bad_Name', input: '\r' },
-        { waitFor: 'lowercase DNS label', input: '\x03' },
+        { waitFor: 'lowercase DNS label', input: '\u{3}' },
       ],
     );
 
@@ -334,14 +333,14 @@ describe('fn:resolveInteractiveInputs', () => {
       [
         { waitFor: 'Workstation name', input: 'Bad_Name' },
         { waitFor: 'Workstation name: Bad_Name', input: '\r' },
-        { waitFor: 'lowercase DNS label', input: '\x7f' },
-        { waitFor: 'Workstation name: Bad_Nam', input: '\x7f' },
-        { waitFor: 'Workstation name: Bad_Na', input: '\x7f' },
-        { waitFor: 'Workstation name: Bad_N', input: '\x7f' },
-        { waitFor: 'Workstation name: Bad_', input: '\x7f' },
-        { waitFor: 'Workstation name: Bad', input: '\x7f' },
-        { waitFor: 'Workstation name: Ba', input: '\x7f' },
-        { waitFor: 'Workstation name: B', input: '\x7f' },
+        { waitFor: 'lowercase DNS label', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Bad_Nam', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Bad_Na', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Bad_N', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Bad_', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Bad', input: '\u{7F}' },
+        { waitFor: 'Workstation name: Ba', input: '\u{7F}' },
+        { waitFor: 'Workstation name: B', input: '\u{7F}' },
         { waitFor: 'Workstation name:', input: 'valid-name' },
         { waitFor: 'Workstation name: valid-name', input: '\r' },
       ],

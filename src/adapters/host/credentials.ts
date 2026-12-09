@@ -205,7 +205,9 @@ function securityAddCommand(
       });
     }
 
-    return `"${part.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"`;
+    const escaped = part.replace(/\\/gu, '\\\\').replace(/"/gu, String.raw`\"`);
+
+    return `"${escaped}"`;
   };
   const selectedStore = keychainPath ? ` ${quote(keychainPath)}` : '';
   const command = `add-generic-password -U -s ${quote('open-agent')} -a ${quote(name)} -w ${quote(value)}${selectedStore}\n`;

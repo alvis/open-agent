@@ -25,7 +25,7 @@ interface Request {
  * @param replies responses to return in request order
  * @returns requests observed at the boundary
  */
-function useApi(replies: readonly Response[]): Request[] {
+function stubApi(replies: readonly Response[]): Request[] {
   const remaining = [...replies];
   const seen: Request[] = [];
   vi.stubGlobal(
@@ -114,7 +114,7 @@ describe('Fly machine boot', () => {
   ])(
     'should start and wait for a $scenario machine as needed',
     async ({ state, replies, paths }) => {
-      const seen = useApi(replies);
+      const seen = stubApi(replies);
 
       await expect(
         startAndBoot(new FlyApi('token'), TARGET, { state }),
@@ -139,7 +139,7 @@ describe('Fly machine boot', () => {
   );
 
   it('should preserve a start failure instead of probing boot', async () => {
-    const seen = useApi([response({ error: 'invalid machine' }, 400)]);
+    const seen = stubApi([response({ error: 'invalid machine' }, 400)]);
 
     await expect(
       startAndBoot(new FlyApi('token'), TARGET, { state: 'stopped' }),
@@ -152,7 +152,7 @@ describe('Fly machine boot', () => {
   it.each(['ok', 'resumed', 'halted'])(
     'should accept a current %s boot',
     async (status) => {
-      const seen = useApi([
+      const seen = stubApi([
         response({ exit_code: 0, stdout: `boot-1 ${status}\nboot-1\n` }),
       ]);
 
@@ -176,7 +176,7 @@ describe('Fly machine boot', () => {
       result: { stdout: '\nboot-1\n' },
     },
   ])('should not accept a $name', async ({ result }) => {
-    useApi([response(result)]);
+    stubApi([response(result)]);
 
     const timedOut = expect(
       waitForBoot(new FlyApi('token'), TARGET),
@@ -188,7 +188,7 @@ describe('Fly machine boot', () => {
   it.each(['failed', 'unrecognized', ''])(
     'should reject a current %s boot as failed',
     async (status) => {
-      useApi([
+      stubApi([
         response({ exit_code: 0, stdout: `boot-1 ${status}\nboot-1\n` }),
       ]);
 
@@ -199,13 +199,13 @@ describe('Fly machine boot', () => {
   );
 
   it('should keep waiting after a recoverable probe failure', async () => {
-    const seen = useApi([
+    const seen = stubApi([
       response({ error: 'guest unavailable' }, 400),
       response(READY),
     ]);
 
     const boot = waitForBoot(new FlyApi('token'), TARGET);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     await expect(boot).resolves.toBeUndefined();
     expect(seen.map(({ path }) => path)).toEqual([
@@ -215,7 +215,7 @@ describe('Fly machine boot', () => {
   });
 
   it('should preserve an authentication refusal from the boot probe', async () => {
-    useApi([response({ error: 'token refused' }, 401)]);
+    stubApi([response({ error: 'token refused' }, 401)]);
 
     await expect(
       waitForBoot(new FlyApi('token'), TARGET),

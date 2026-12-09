@@ -162,9 +162,14 @@ const RecordList: FC<RecordListProps> = ({
 
     return { field, label, text: label, width };
   });
-  const rows = records.map((record) =>
-    header.map((cell) => ({ ...cell, text: cellText(record, cell.field) })),
-  );
+  // records carry no identity of their own, so each row is keyed by its position
+  const rows = records.map((record, position) => ({
+    key: String(position),
+    cells: header.map((cell) => ({
+      ...cell,
+      text: cellText(record, cell.field),
+    })),
+  }));
   const tableWidth =
     INDENT +
     header.reduce((total, { width }) => total + width + COLUMN_GAP, 0) -
@@ -177,29 +182,33 @@ const RecordList: FC<RecordListProps> = ({
         {tableWidth <= columns ? (
           <>
             <TableRow isHeader cells={header} />
-            {rows.map((cells, index) => (
-              <TableRow cells={cells} key={index} />
+            {rows.map(({ key, cells }) => (
+              <TableRow cells={cells} key={key} />
             ))}
           </>
         ) : (
-          rows.map(([heading, ...cells], index) => (
-            <Box flexDirection="column" key={index}>
-              <Text bold>
-                {heading === undefined || heading.text === ''
-                  ? 'Not reported'
-                  : heading.text}
-              </Text>
-              <Box flexDirection="column" paddingLeft={INDENT}>
-                {cells
-                  .filter(({ text }) => text !== '')
-                  .map(({ field, label, text }) => (
-                    <Text key={field}>
-                      {label}: {text}
-                    </Text>
-                  ))}
+          rows.map(({ key, cells: rowCells }) => {
+            const [heading, ...cells] = rowCells;
+
+            return (
+              <Box flexDirection="column" key={key}>
+                <Text bold>
+                  {heading === undefined || heading.text === ''
+                    ? 'Not reported'
+                    : heading.text}
+                </Text>
+                <Box flexDirection="column" paddingLeft={INDENT}>
+                  {cells
+                    .filter(({ text }) => text !== '')
+                    .map(({ field, label, text }) => (
+                      <Text key={field}>
+                        {label}: {text}
+                      </Text>
+                    ))}
+                </Box>
               </Box>
-            </Box>
-          ))
+            );
+          })
         )}
       </Box>
     </Box>
@@ -262,13 +271,12 @@ function displayValue(value: JsonValue | undefined): string {
   if (Array.isArray(value)) {
     return value.length === 0 ? 'None' : value.map(displayValue).join(', ');
   }
-  if (typeof value === 'object') {
-    return Object.entries(value)
-      .map(([key, nested]) => `${labelFor(key)}: ${displayValue(nested)}`)
-      .join(' · ');
-  }
 
-  return String(value);
+  return typeof value === 'object'
+    ? Object.entries(value)
+        .map(([key, nested]) => `${labelFor(key)}: ${displayValue(nested)}`)
+        .join(' · ')
+    : String(value);
 }
 
 /**

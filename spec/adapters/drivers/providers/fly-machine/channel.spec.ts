@@ -71,10 +71,10 @@ const STAND_IN_SCRIPT = [
   `marker=$(printf '%s' "$line" | sed -n "${QUOTED_MARKER}")`,
   'case $(cat "$here/mode") in',
   '  faithful) /bin/sh -c "$line" && exit 0; exit 1 ;;',
-  "  lost) printf 'Error: connection reset by peer\\n' >&2; exit 1 ;;",
-  '  spoof) printf \'%s\' "$marker" > "$here/marker"; printf \'%s0\\n\' "$marker" >&2; exit 1 ;;',
+  String.raw`  lost) printf 'Error: connection reset by peer\n' >&2; exit 1 ;;`,
+  String.raw`  spoof) printf '%s' "$marker" > "$here/marker"; printf '%s0\n' "$marker" >&2; exit 1 ;;`,
   '  hang) : > "$here/started"; exec sleep 30 ;;',
-  '  unreached) echo faithful > "$here/mode"; printf \'Error: error connecting to SSH server: dial: EOF\\n\' >&2; exit 1 ;;',
+  String.raw`  unreached) echo faithful > "$here/mode"; printf 'Error: error connecting to SSH server: dial: EOF\n' >&2; exit 1 ;;`,
   'esac',
 ].join('\n');
 /** the boot the REST endpoint reports, so a readiness wait finds it ready */
