@@ -5,7 +5,7 @@
 # open-agent
 
 [![npm](https://img.shields.io/npm/dm/open-agent?style=flat-square)](https://www.npmjs.com/package/open-agent)
-[![build](https://img.shields.io/github/actions/workflow/status/alvis/open-agent/main.yaml?branch=main&style=flat-square)](https://github.com/alvis/open-agent/actions/workflows/main.yaml)
+[![build](https://img.shields.io/github/actions/workflow/status/alvis/open-agent/quality.yaml?branch=main&style=flat-square)](https://github.com/alvis/open-agent/actions/workflows/quality.yaml)
 [![dependencies](https://img.shields.io/librariesio/release/npm/open-agent?style=flat-square)](https://libraries.io/npm/open-agent)
 [![license](https://img.shields.io/github/license/alvis/open-agent.svg?style=flat-square)](https://github.com/alvis/open-agent/blob/main/LICENSE)
 

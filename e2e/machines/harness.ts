@@ -87,7 +87,7 @@ const TYPE_TAGS: Readonly<Record<MachineType, string>> = {
 };
 
 /**
- * builds the harness of one machine type from the values e2e/setup.ts
+ * builds the harness of one machine type from the values spec/global-setup.e2e.ts
  * provides and the `TEST_*` credentials, without exposing their values
  * @param type machine type the spec file drives
  * @returns CLI, provider, tailnet and cleanup bound to the run
@@ -101,7 +101,7 @@ export async function createMachineHarness(
   // the product's drivers this worker imports keep their flyctl state below it
   if (process.env.XDG_CONFIG_HOME !== driverConfigHome(home)) {
     throw new Error(
-      "XDG_CONFIG_HOME is not the run's driver home; e2e/setup.ts sets it before any worker starts",
+      "XDG_CONFIG_HOME is not the run's driver home; spec/global-setup.e2e.ts sets it before any worker starts",
     );
   }
   const redact = createRedactor(process.env);
