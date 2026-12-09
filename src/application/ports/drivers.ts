@@ -65,6 +65,8 @@ export interface StorageExtension {
   sizeGb: number;
   /** whether the added space becomes usable only after the next restart */
   needsRestart: boolean;
+  /** the growth restarted the machine, ending every session open on it; absent means it did not */
+  restarted?: boolean;
 }
 
 /** a provider: where the workstation runs and how it is reached */

@@ -3,78 +3,92 @@ import {
   ensureError,
   retainRecoveryFailure,
 } from '#kernel/faults';
-import { recoverOperation, runBoundedIO } from '#kernel/operation';
+import { recoverOperation } from '#kernel/operation';
 
-import { callSprites } from './failures';
+import { SpritesApiFault } from './failures';
 import { privilegedArguments, SUDO_PROGRAM } from './privilege';
-import { readServiceRegistry } from './services/registry';
-import {
-  consumeServiceStream,
-  drainServiceStartup,
-  openServiceStream,
-  waitForService,
-} from './services/stream';
 
-import type {
-  ServiceLogStream,
-  ServiceRequest,
-  ServiceWithState,
-  Sprite,
-} from '@fly/sprites';
+import { isRunning, toServiceState, waitForService } from './service-state';
+import { URL_SERVICE } from './url';
 
 import type { GuestServiceControl } from '#application/ports/guest-channel';
 import type { GuestServiceState, ServiceDefinition } from '#domain/services';
 
-const REPLACEMENT_STARTUP_WINDOW = '5s';
-const STOP_TIMEOUT = '15s';
+import type { SpritesApi } from './client';
+import type { SpriteServiceDefinition } from './service-wire';
+
+/** a command that does nothing, run to wake the Sprite */
+const WAKE_ARGV = ['/bin/true'];
+/** the API's code for starting a service that already runs */
+const ALREADY_RUNNING = 'already_running';
 
 /** binds service control to one Sprite */
 interface SpriteServiceControlParams {
-  /** exact target Sprite */
-  sprite: Sprite;
-  /**
-   * managed services this control may stop and restore while replacing a
-   * service they depend on; core supplies them
-   */
+  /** authenticated Sprites client */
+  api: SpritesApi;
+  /** the Sprite whose services are controlled */
+  sprite: string;
+  /** managed services that may be stopped and restored around a replacement */
   restorableServices: readonly string[];
 }
 
-/** native Sprite service supervision behind the provider-neutral contract */
+/** a service as listed, by name */
+interface ListedService {
+  /** name the service is defined under */
+  name: string;
+  /** its definition */
+  definition: SpriteServiceDefinition;
+}
+
+/**
+ * the Sprites service API behind the guest contract; only services that run
+ * a process are managed, and never the `http` service, which serves the URL
+ * as exposure defines it
+ */
 export class SpriteServiceControl implements GuestServiceControl {
-  readonly #sprite: Sprite;
+  readonly #api: SpritesApi;
+  readonly #sprite: string;
   readonly #restorable: readonly string[];
 
   /**
-   * binds service requests to one Sprite
-   * @param params exact Sprite and the services it may restore
+   * binds the control to one Sprite
+   * @param params client, Sprite and the services it may restore
    */
   constructor(params: SpriteServiceControlParams) {
+    this.#api = params.api;
     this.#sprite = params.sprite;
     this.#restorable = params.restorableServices;
   }
 
   /**
-   * reads one strictly validated registry snapshot
-   * @returns current services
+   * lists the process services with their runtime state
+   * @returns each service's dependencies and state
    */
   public async list(): Promise<GuestServiceState[]> {
-    return readServiceRegistry(this.#sprite);
+    const services = await this.#processServices();
+
+    return Promise.all(
+      services.map(async ({ name }) =>
+        toServiceState(name, await this.#api.getService(this.#sprite, name)),
+      ),
+    );
   }
 
   /**
-   * registers a definition, replacing a different one, and waits for running
+   * installs a service and waits for it to run, replacing a different
+   * definition and restoring the managed services that depend on it
    * @param definition desired service
    */
   public async ensure(definition: ServiceDefinition): Promise<void> {
+    await this.#wake();
     const { name } = definition;
-    const request = serviceRequest(definition);
-    const services = await runBoundedIO(async () =>
-      this.#request(async () => this.#sprite.listServices()),
-    );
+    const desired = serviceDefinition(definition);
+    const services = await this.#processServices();
     const existing = services.find((service) => service.name === name);
-    const replacing = existing && !sameServiceDefinition(existing, request);
+    const replacing =
+      existing !== undefined && !isSameService(existing.definition, desired);
     const dependents = replacing
-      ? services.filter((service) => service.needs.includes(name))
+      ? services.filter(({ definition }) => definition.needs?.includes(name))
       : [];
     // only a managed consumer core named may be detached and restored while
     // replacing a dependency
@@ -87,12 +101,12 @@ export class SpriteServiceControl implements GuestServiceControl {
     let failure: Error | undefined;
     try {
       for (const dependent of dependents) {
-        await this.#replaceable(dependent);
+        await this.#detach(dependent.name);
       }
       if (replacing) {
-        await this.#replaceable(existing);
+        await this.#detach(name);
       }
-      await this.#start(name, request);
+      await this.#start(name, desired);
     } catch (error) {
       failure = ensureError(error);
     }
@@ -103,135 +117,130 @@ export class SpriteServiceControl implements GuestServiceControl {
   }
 
   /**
-   * stops a service, consuming every stop event it reports
-   * @param name service identifier
-   * @returns true when the service reported no stop failure
+   * stops a service
+   * @param name which service to act on
+   * @returns false when the API reported the stop failed
    */
   public async stop(name: string): Promise<boolean> {
-    const stream = await this.#stream(async () =>
-      this.#sprite.stopService(name, STOP_TIMEOUT),
-    );
-    let isStopped = true;
-    await consumeServiceStream(stream, (event) => {
-      if (event.type === 'error') {
-        isStopped = false;
+    await this.#wake();
+    try {
+      await this.#api.controlService(this.#sprite, name, 'stop');
+    } catch (error) {
+      // a failure reported inside the stop's own stream, not a refused request
+      if (error instanceof SpritesApiFault && error.status === undefined) {
+        return false;
       }
-    });
-
-    return isStopped;
-  }
-
-  /**
-   * restarts a running service and waits for it to run again; a service that
-   * is not running stays as it is
-   * @param name service identifier
-   * @returns true once the service runs again
-   * @throws {Error} when the Sprite has no such service, or reports the restart failed
-   */
-  public async restart(name: string): Promise<boolean> {
-    const services = await runBoundedIO(async () =>
-      this.#request(async () => this.#sprite.listServices()),
-    );
-    const existing = services.find((service) => service.name === name);
-    if (!existing) {
-      throw new Error(`There is no service ${name} to restart`);
+      throw error;
     }
-    if (existing.state?.status !== 'running') {
-      return true;
-    }
-    await drainServiceStartup(
-      name,
-      await this.#stream(async () =>
-        this.#sprite.restartService(name, REPLACEMENT_STARTUP_WINDOW),
-      ),
-    );
-    await waitForService(this.#sprite, name);
 
     return true;
   }
 
   /**
-   * unregisters a service
-   * @param name service identifier
+   * restarts a service that runs and waits for it to run again; a stopped
+   * service is left stopped
+   * @param name which service to act on
+   * @returns true once the service is in its expected state
+   */
+  public async restart(name: string): Promise<boolean> {
+    await this.#wake();
+    const services = await this.#processServices();
+    if (services.every((service) => service.name !== name)) {
+      throw new Error(`There is no service ${name} to restart`);
+    }
+    if (!isRunning(await this.#api.getService(this.#sprite, name))) {
+      return true;
+    }
+    await this.#api.controlService(this.#sprite, name, 'restart');
+    await waitForService({ api: this.#api, sprite: this.#sprite, name });
+
+    return true;
+  }
+
+  /**
+   * removes a service definition
+   * @param name which service to act on
    */
   public async remove(name: string): Promise<void> {
-    await runBoundedIO(async () =>
-      this.#request(async () => this.#sprite.deleteService(name)),
-    );
+    await this.#api.deleteService(this.#sprite, name);
   }
 
   /**
-   * starts one service request, mapping SDK failures to provider faults
-   * @param request SDK service request
-   * @returns request outcome
+   * wakes a sleeping Sprite, since service start, stop and restart need it
+   * running; the exec API waits for the Sprite to wake before running anything
    */
-  async #request<T>(request: () => Promise<T>): Promise<T> {
-    return callSprites(request);
+  async #wake(): Promise<void> {
+    await this.#api.exec(this.#sprite, { argv: WAKE_ARGV });
   }
 
   /**
-   * opens one service event stream
-   * @param request SDK request returning a service event stream
-   * @returns stream owned by the current invocation
+   * lists the services that run a process, other than the URL's
+   * @returns the services in listing order
    */
-  async #stream(
-    request: () => Promise<ServiceLogStream>,
-  ): Promise<ServiceLogStream> {
-    return openServiceStream(async () => this.#request(request));
+  async #processServices(): Promise<ListedService[]> {
+    const definitions = await this.#api.listServices(this.#sprite);
+
+    return Object.entries(definitions)
+      .filter(
+        ([name, definition]) =>
+          name !== URL_SERVICE && definition.process !== undefined,
+      )
+      .map(([name, definition]) => ({ name, definition }));
   }
 
   /**
-   * registers and starts one service, then waits for running state
-   * @param name service identifier
-   * @param request complete SDK service definition
+   * defines a service, starts it unless it already runs, and waits for it
+   * @param name which service to act on
+   * @param definition its definition
    */
-  async #start(name: string, request: ServiceRequest): Promise<void> {
-    await drainServiceStartup(
-      name,
-      await this.#stream(async () =>
-        this.#sprite.createService(name, request, REPLACEMENT_STARTUP_WINDOW),
-      ),
-    );
-    await waitForService(this.#sprite, name);
-  }
-
-  /**
-   * stops and removes one existing definition before replacement
-   * @param service current provider-owned definition
-   */
-  async #replaceable(service: ServiceWithState): Promise<void> {
-    if (service.state?.status === 'running') {
-      await drainServiceStartup(
-        service.name,
-        await this.#stream(async () =>
-          this.#sprite.stopService(service.name, REPLACEMENT_STARTUP_WINDOW),
-        ),
-      );
+  async #start(
+    name: string,
+    definition: SpriteServiceDefinition,
+  ): Promise<void> {
+    await this.#api.putService(this.#sprite, name, definition);
+    try {
+      await this.#api.controlService(this.#sprite, name, 'start');
+    } catch (error) {
+      if (!(
+        error instanceof SpritesApiFault && error.apiCode === ALREADY_RUNNING
+      )) {
+        throw error;
+      }
     }
-    await this.remove(service.name);
+    await waitForService({ api: this.#api, sprite: this.#sprite, name });
   }
 
   /**
-   * attempts every dependent in an independently bounded recovery scope
-   * @param dependents services present before replacement
-   * @param primary original failure, if any
-   * @returns first failure with all secondary restoration details
+   * stops a running service and removes its definition
+   * @param name which service to act on
+   */
+  async #detach(name: string): Promise<void> {
+    if (isRunning(await this.#api.getService(this.#sprite, name))) {
+      await this.#api.controlService(this.#sprite, name, 'stop');
+    }
+    await this.remove(name);
+  }
+
+  /**
+   * restores each detached dependent outside a cancelled operation, keeping
+   * the first failure primary
+   * @param dependents detached services with their former definitions
+   * @param primary failure of the replacement itself, if any
+   * @returns the failure to report, if any
    */
   async #restoreDependents(
-    dependents: ServiceWithState[],
+    dependents: readonly ListedService[],
     primary?: Error,
   ): Promise<Error | undefined> {
     let failure = primary;
-    for (const dependent of dependents) {
+    for (const { name, definition } of dependents) {
       try {
-        await recoverOperation(async () =>
-          this.#start(dependent.name, dependent),
-        );
+        await recoverOperation(async () => this.#start(name, definition));
       } catch (error) {
         failure = failure
           ? retainRecoveryFailure({
               primary: failure,
-              step: `${dependent.name} service restoration`,
+              step: `${name} service restoration`,
               failure: error,
             })
           : ensureError(error);
@@ -243,39 +252,42 @@ export class SpriteServiceControl implements GuestServiceControl {
 }
 
 /**
- * renders a neutral definition as the privileged SDK request
- * @param definition desired service
- * @returns SDK request running behind sudo, and runuser for the agent account
+ * renders a neutral service as a privileged Sprites process service; the
+ * Sprite URL is routed by exposure, so no endpoint is declared here
+ * @param definition neutral service
+ * @returns the Sprites definition
  */
-function serviceRequest(definition: ServiceDefinition): ServiceRequest {
+function serviceDefinition(
+  definition: ServiceDefinition,
+): SpriteServiceDefinition {
   return {
-    cmd: SUDO_PROGRAM,
-    args: privilegedArguments(
-      definition.account,
-      definition.command,
-      definition.arguments,
-    ),
+    process: {
+      argv: [
+        SUDO_PROGRAM,
+        ...privilegedArguments(
+          definition.account,
+          definition.command,
+          definition.arguments,
+        ),
+      ],
+    },
     needs: [...definition.needs],
-    ...(definition.httpPort !== undefined && {
-      httpPort: definition.httpPort,
-    }),
   };
 }
 
 /**
- * compares the requested definition with the current provider-owned service
- * @param existing current service definition
- * @param requested desired supervised service definition
- * @returns whether the provider already has the requested configuration
+ * tells whether an installed service runs the same process with the same dependencies
+ * @param existing installed definition
+ * @param desired requested definition
+ * @returns true when nothing would change
  */
-function sameServiceDefinition(
-  existing: ServiceWithState,
-  requested: ServiceRequest,
+function isSameService(
+  existing: SpriteServiceDefinition,
+  desired: SpriteServiceDefinition,
 ): boolean {
   return (
-    existing.cmd === requested.cmd &&
-    JSON.stringify(existing.args) === JSON.stringify(requested.args) &&
-    JSON.stringify(existing.needs) === JSON.stringify(requested.needs) &&
-    existing.httpPort === requested.httpPort
+    JSON.stringify(existing.process?.argv) ===
+      JSON.stringify(desired.process?.argv) &&
+    JSON.stringify(existing.needs ?? []) === JSON.stringify(desired.needs)
   );
 }

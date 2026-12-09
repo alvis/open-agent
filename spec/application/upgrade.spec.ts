@@ -2,11 +2,11 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { t3Service } from '#adapters/drivers/agents/t3/service';
 import { tailscaleDaemon } from '#adapters/drivers/networks/tailscale/service';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -212,14 +212,14 @@ function channelOf(services: GuestServiceControl): GuestChannel {
 function upgradeRig(root: string, environment: GuestEnvironment): UpgradeRig {
   const sprite = Object.assign(createFilesystemSprite({ root }), {
     id: 'sprite-upgrade',
-    organizationName: 'test',
+    organization: 'test',
     labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
       setup: 'ready',
       profile: summarizeProfile(DISABLED_NETWORK_PROFILE),
       version: OPEN_AGENT_VERSION,
     }),
   });
-  const client = new SpritesClient('test-token');
+  const client = new SpritesApi('test-token');
   vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
   const list = vi.fn<GuestServiceControl['list']>(async () => [...STATES]);
   const restart = vi.fn<GuestServiceControl['restart']>(async () => true);

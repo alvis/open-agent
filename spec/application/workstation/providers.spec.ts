@@ -44,12 +44,12 @@ const failure = new Error('Provider inventory unavailable');
  * @returns dependencies with isolated management boundaries
  */
 function inventoriesOf(
-  inventories: Record<ProviderId, Array<typeof workstation> | Error>,
+  inventories: Partial<Record<ProviderId, Array<typeof workstation> | Error>>,
 ) {
   const inventory = (id: ProviderId) =>
     ({
       list: async () => {
-        const result = inventories[id];
+        const result = inventories[id] ?? [];
         if (result instanceof Error) {
           throw result;
         }
@@ -57,7 +57,7 @@ function inventoriesOf(
         return result;
       },
       get: async () => {
-        const result = inventories[id];
+        const result = inventories[id] ?? [];
         if (result instanceof Error) {
           throw result;
         }
@@ -103,7 +103,7 @@ function inventoriesOf(
       environment: {
         ...dependencies.host.environment,
         variables: () => ({
-          SPRITES_API_KEY: 'organization/1234/0123abcd/4567ef89',
+          SPRITES_API_KEY: 'fm2_organization-key',
           FLY_API_KEY: 'FlyV1 fm2_test',
         }),
       },

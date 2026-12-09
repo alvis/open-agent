@@ -1,8 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -28,9 +28,13 @@ import {
   DISABLED_NETWORK_PROFILE,
 } from '../fixtures/profile';
 
-import { providerOf } from '../mocks/sprites';
+import { providerOf, spriteNamed } from '../mocks/sprites';
+
+import type { Mock } from 'vitest';
 
 import type { StageEvent } from '#kernel/operation';
+
+import type { FilesystemSprite } from '../mocks/sprites';
 
 /** one caller-controlled SDK settlement without a workflow replacement */
 function deferred<T>(): {
@@ -39,6 +43,39 @@ function deferred<T>(): {
   reject: (reason: unknown) => void;
 } {
   return Promise.withResolvers<T>();
+}
+
+/**
+ * answers each Sprites API request with the reply awaited for its token, so
+ * the cancellation the Sprites transport applies around its IO is observed
+ * @param replies the pending reply for each token
+ * @returns the stubbed fetch
+ */
+function stubSpritesApi(
+  replies: Readonly<Record<string, Promise<Response>>> = {},
+): Mock<typeof globalThis.fetch> {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    const token = new Headers(init?.headers)
+      .get('authorization')
+      ?.replace(/^Bearer /u, '');
+    const reply = token === undefined ? undefined : replies[token];
+    if (!reply) {
+      throw new Error('Unexpected Sprites API request');
+    }
+
+    return reply;
+  });
+  vi.stubGlobal('fetch', fetch);
+
+  return fetch;
+}
+
+/**
+ * replies with an empty Sprite listing
+ * @returns the response
+ */
+function emptyListing(): Response {
+  return Response.json({ sprites: [], has_more: false });
 }
 
 describe('invocation-scoped operations', () => {
@@ -109,15 +146,15 @@ describe('invocation-scoped operations', () => {
         secondEvents.push(event);
       },
     });
-    const firstClient = new SpritesClient('sdk-only-stage-first');
-    const secondClient = new SpritesClient('sdk-only-stage-second');
+    const firstClient = new SpritesApi('sdk-only-stage-first');
+    const secondClient = new SpritesApi('sdk-only-stage-second');
 
-    vi.spyOn(firstClient, 'listAllSprites').mockImplementation(async () => {
+    vi.spyOn(firstClient, 'listSprites').mockImplementation(async () => {
       await delay(2);
 
       return [];
     });
-    secondClient.listAllSprites = vi.fn(async () => []);
+    secondClient.listSprites = vi.fn(async () => []);
 
     await Promise.all([
       withOperation(first, async () => {
@@ -177,8 +214,8 @@ describe('invocation-scoped operations', () => {
       },
     });
     const gate = deferred<void>();
-    const client = new SpritesClient('sdk-only-late-stage');
-    const sdkCall = vi.spyOn(client, 'listAllSprites');
+    const client = new SpritesApi('sdk-only-late-stage');
+    const sdkCall = stubSpritesApi();
     let pending!: Promise<unknown>;
 
     await withOperation(context, async () => {
@@ -266,16 +303,14 @@ describe('invocation-scoped operations', () => {
     const secondContext = new OperationContext({
       signal: secondController.signal,
     });
-    const firstPending = deferred<Sprite[]>();
-    const secondPending = deferred<Sprite[]>();
-    const firstClient = new SpritesClient('sdk-only-first-token');
-    const secondClient = new SpritesClient('sdk-only-second-token');
-    vi.spyOn(firstClient, 'listAllSprites').mockReturnValue(
-      firstPending.promise,
-    );
-    vi.spyOn(secondClient, 'listAllSprites').mockReturnValue(
-      secondPending.promise,
-    );
+    const firstPending = deferred<Response>();
+    const secondPending = deferred<Response>();
+    const firstClient = new SpritesApi('sdk-only-first-token');
+    const secondClient = new SpritesApi('sdk-only-second-token');
+    const fetch = stubSpritesApi({
+      'sdk-only-first-token': firstPending.promise,
+      'sdk-only-second-token': secondPending.promise,
+    });
 
     const first = withOperation(firstContext, async () => {
       expect(currentOperation()).toBe(firstContext);
@@ -287,15 +322,16 @@ describe('invocation-scoped operations', () => {
 
       return providerOf(secondClient).list();
     });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     firstController.abort();
-    secondPending.resolve([]);
+    secondPending.resolve(emptyListing());
 
     await expect(first).rejects.toMatchObject({ action: 'cancel' });
     await expect(second).resolves.toEqual([]);
     expect(firstContext.closed).toBe(true);
     expect(secondContext.closed).toBe(true);
     expect(currentOperation()).toBeUndefined();
-    firstPending.resolve([]);
+    firstPending.resolve(emptyListing());
     await Promise.resolve();
   });
 
@@ -352,13 +388,14 @@ describe('invocation-scoped operations', () => {
     async (settlement) => {
       const cancelled = new AbortController();
       const firstContext = new OperationContext({ signal: cancelled.signal });
-      const pending = deferred<Sprite[]>();
-      const client = new SpritesClient('sdk-only-late-token');
-      vi.spyOn(client, 'listAllSprites').mockReturnValue(pending.promise);
+      const pending = deferred<Response>();
+      const client = new SpritesApi('sdk-only-late-token');
+      const fetch = stubSpritesApi({ 'sdk-only-late-token': pending.promise });
       const first = withOperation(firstContext, async () =>
         providerOf(client).list(),
       );
 
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
       cancelled.abort();
       await expect(first).rejects.toMatchObject({ action: 'cancel' });
 
@@ -368,7 +405,7 @@ describe('invocation-scoped operations', () => {
       const result = await withOperation(other, async () => {
         expect(currentOperation()).toBe(other);
         if (settlement === 'resolve') {
-          pending.resolve([]);
+          pending.resolve(emptyListing());
         } else {
           pending.reject(new Error('late provider failure'));
         }
@@ -383,11 +420,11 @@ describe('invocation-scoped operations', () => {
   );
 
   it('should allow direct unscoped SDK helpers and accepts an explicitly scoped direct caller', async () => {
-    const client = new SpritesClient('sdk-only-direct-token');
-    const sprite = Object.assign(new Sprite('disposable', client), {
+    const client = new SpritesApi('sdk-only-direct-token');
+    const sprite = Object.assign(spriteNamed('disposable'), {
       labels: [MANAGED_LABEL],
     });
-    client.listAllSprites = vi.fn(async () => [sprite]);
+    client.listSprites = vi.fn(async () => [sprite]);
     const unscoped = await providerOf(client).list();
     const context = new OperationContext({
       signal: new AbortController().signal,
@@ -399,7 +436,7 @@ describe('invocation-scoped operations', () => {
     expect(unscoped).toMatchObject([{ name: sprite.name }]);
     expect(scoped).toMatchObject([{ name: sprite.name }]);
     expect(context.closed).toBe(true);
-    expect(client.listAllSprites).toHaveBeenCalledTimes(2);
+    expect(client.listSprites).toHaveBeenCalledTimes(2);
   });
 
   it('should keep deadline expiry distinct from a user cancellation', () => {
@@ -498,8 +535,8 @@ describe('invocation-scoped operations', () => {
   it('should not start an SDK call when its invocation is already cancelled', async () => {
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    const client = new SpritesClient('sdk-only-pre-abort-token');
-    const list = vi.spyOn(client, 'listAllSprites');
+    const client = new SpritesApi('sdk-only-pre-abort-token');
+    const list = vi.spyOn(client, 'listSprites');
     controller.abort();
 
     await expect(
@@ -515,10 +552,10 @@ describe('invocation-scoped operations', () => {
   it('should stop deletion when cancellation arrives after the awaited provider lookup', async () => {
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    const client = new SpritesClient('sdk-only-delete-token');
-    const sprite = Object.assign(new Sprite('disposable', client), {
+    const client = new SpritesApi('sdk-only-delete-token');
+    const sprite = Object.assign(spriteNamed('disposable'), {
       id: 'exact-id',
-      organizationName: 'isolated-organization',
+      organization: 'isolated-organization',
       labels: [MANAGED_LABEL],
     });
     const lookup = vi
@@ -535,7 +572,7 @@ describe('invocation-scoped operations', () => {
         providerOf(client).delete({
           id: sprite.id,
           name: sprite.name,
-          organization: sprite.organizationName,
+          organization: sprite.organization,
           state: 'running',
           metadata: { setup: 'not recorded' },
         }),
@@ -549,12 +586,12 @@ describe('invocation-scoped operations', () => {
   it('should wait for create settlement before reporting exact retained identity', async () => {
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    const client = new SpritesClient('sdk-only-create-token');
-    const sprite = Object.assign(new Sprite('disposable', client), {
+    const client = new SpritesApi('sdk-only-create-token');
+    const sprite = Object.assign(spriteNamed('disposable'), {
       id: 'exact-created-id',
       labels: [MANAGED_LABEL, SCHEMA_LABEL],
     });
-    const pending = deferred<Sprite>();
+    const pending = deferred<FilesystemSprite>();
     const create = vi
       .spyOn(client, 'createSprite')
       .mockReturnValue(pending.promise);
@@ -583,10 +620,10 @@ describe('invocation-scoped operations', () => {
   it('should reconcile a failed create only after settlement in an independent scope', async () => {
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    const client = new SpritesClient('sdk-only-reconcile-token');
-    const pending = deferred<Sprite>();
+    const client = new SpritesApi('sdk-only-reconcile-token');
+    const pending = deferred<FilesystemSprite>();
     vi.spyOn(client, 'createSprite').mockReturnValue(pending.promise);
-    const sprite = Object.assign(new Sprite('disposable', client), {
+    const sprite = Object.assign(spriteNamed('disposable'), {
       id: 'retained-id',
       labels: [MANAGED_LABEL, SCHEMA_LABEL],
     });
@@ -622,8 +659,8 @@ describe('invocation-scoped operations', () => {
   });
 
   it('should report unresolved failed create without inventing provider identity', async () => {
-    const client = new SpritesClient('sdk-only-unresolved-token');
-    const pending = deferred<Sprite>();
+    const client = new SpritesApi('sdk-only-unresolved-token');
+    const pending = deferred<FilesystemSprite>();
     vi.spyOn(client, 'createSprite').mockReturnValue(pending.promise);
     const reconcile = vi
       .spyOn(client, 'getSprite')

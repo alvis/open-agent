@@ -49,7 +49,7 @@ export interface MachineHarness {
   /**
    * names a workstation inside the run prefix and its machine type's letter
    * @param suffix short role suffix
-   * @returns workstation name
+   * @returns the prefixed name, unique to this run and machine type
    */
   workstationName(suffix: string): string;
   /**

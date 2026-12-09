@@ -164,7 +164,10 @@ export async function prepareSetupContext(
   const resolved = await resolveSetup(dependencies, params);
   const { profile, input, targeted } = resolved;
   const exitNode = await verifySetupExitNode(dependencies, input, targeted);
-  // storage grows before a resize, so every storage refusal precedes a restart
+  // storage grows before a resize, so a storage refusal precedes a resize's
+  // restart; a growth that restarts the machine refuses before its own
+  // restart. A provider whose growth and resize both restart would ask and
+  // restart once for each
   const storage = await growStorageWhenRequested(params);
   const resized = await resizeWhenRequested({
     provider,
@@ -174,9 +177,10 @@ export async function prepareSetupContext(
     options,
     interaction,
   });
-  // a resize that restarted the machine ended the session the channel ran over
+  // a growth or resize that restarted the machine ended the session the
+  // channel ran over
   const connection =
-    resized === workstation
+    resized === workstation && !storage?.restarted
       ? params.connection
       : await reconnect(dependencies, {
           lost: params.connection,
@@ -280,7 +284,8 @@ function setupContextOf(
 }
 
 /**
- * ends the session a resize cut short and binds a new one to the resized machine
+ * ends the session a restarting growth or resize cut short and binds a new
+ * one to the restarted machine
  * @param dependencies the guest mechanics
  * @param params the call's inputs: lost, provider, resized
  * @returns the new, still unopened, connection

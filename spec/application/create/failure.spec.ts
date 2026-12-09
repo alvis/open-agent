@@ -1,6 +1,7 @@
-import { APIError, Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
+import { SpritesApiFault } from '#adapters/drivers/providers/sprite/failures';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -30,7 +31,7 @@ import {
 } from '../../fixtures/profile';
 
 import { dependencies } from '../../mocks/dependencies';
-import { providerOf } from '../../mocks/sprites';
+import { providerOf, spriteNamed } from '../../mocks/sprites';
 
 import type { CreateContext } from '#application/create/context';
 import type { WorkstationRecord } from '#domain/workstation';
@@ -144,8 +145,8 @@ describe('cmd:create failure', () => {
   });
 
   it('should retain verified preflight, exact name and immutable ID after an uncertain provider create', async () => {
-    const client = new SpritesClient('sdk-only-test-token');
-    const sprite = Object.assign(new Sprite('new-workstation', client), {
+    const client = new SpritesApi('sdk-only-test-token');
+    const sprite = Object.assign(spriteNamed('new-workstation'), {
       id: 'sprite-retained',
       labels: [MANAGED_LABEL, SCHEMA_LABEL],
     });
@@ -187,7 +188,7 @@ describe('cmd:create failure', () => {
   });
 
   it('should report an unknown provider outcome without inventing an ID', async () => {
-    const client = new SpritesClient('sdk-only-test-token');
+    const client = new SpritesApi('sdk-only-test-token');
     vi.spyOn(client, 'createSprite').mockRejectedValue(
       new Error('provider timed out'),
     );
@@ -225,15 +226,19 @@ describe('cmd:create failure', () => {
     expect(result.error.machineId).toBeUndefined();
   });
 
-  it('should report definite absence only after a rejected create and exact SDK APIError 404 lookup', async () => {
-    const client = new SpritesClient('sdk-only-test-token');
+  it('should report definite absence only after a rejected create and exact Sprites API 404 lookup', async () => {
+    const client = new SpritesApi('sdk-only-test-token');
     const secret = 'create-provider-sensitive-token';
     rememberSecret(secret);
     const cause = new Error(`provider rejected ${secret} ${'x'.repeat(700)}`);
     const create = vi.spyOn(client, 'createSprite').mockRejectedValue(cause);
-    const lookup = vi
-      .spyOn(client, 'getSprite')
-      .mockRejectedValue(new APIError('missing', { statusCode: 404 }));
+    const lookup = vi.spyOn(client, 'getSprite').mockRejectedValue(
+      new SpritesApiFault({
+        code: 'not-found',
+        message: 'missing',
+        status: 404,
+      }),
+    );
     const preflight = { checks: ['name was checked'], reminders: [] };
     const result = await providerOf(client)
       .create('absent-machine', DISABLED_NETWORK_PROFILE, DEFAULT_AGENT_PORT)
@@ -313,7 +318,7 @@ describe('cmd:create retained setup recovery', () => {
   ] as const)(
     'should preserve readiness=$hasReadiness and report private visibility=$privacy, incomplete label=$label',
     async ({ privacyFails, labelFails, hasReadiness, privacy, label }) => {
-      const client = new SpritesClient('sdk-only-test-token');
+      const client = new SpritesApi('sdk-only-test-token');
       const provider = providerOf(client);
       const expose = vi
         .spyOn(provider, 'expose')

@@ -1,63 +1,213 @@
-import { ExecError, Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
+import { SpriteServiceControl } from '#adapters/drivers/providers/sprite/services';
 
-const sdk = new SpritesClient('offline-test');
-const unrestricted = Object.assign(new Sprite('unrestricted', sdk), {
-  getNetworkPolicy: vi.fn<Sprite['getNetworkPolicy']>(async () => ({
-    rules: [],
-  })),
-} satisfies Partial<Sprite>);
-const restricted = Object.assign(new Sprite('restricted', sdk), {
-  getNetworkPolicy: vi.fn<Sprite['getNetworkPolicy']>(async () => ({
-    rules: [{ action: 'deny', domain: '*' }],
-  })),
-} satisfies Partial<Sprite>);
-const failing = Object.assign(new Sprite('failed', sdk), {
-  execFile: vi.fn<Sprite['execFile']>(async () => {
-    throw new ExecError('command failed', {
-      exitCode: 7,
-      stdout: Buffer.from('partial output'),
-      stderr: Buffer.from('denied'),
-    });
-  }),
-} satisfies Partial<Sprite>);
+import type { ExecOutcome } from '#adapters/drivers/providers/sprite/command';
+import type { SpriteExecSession } from '#adapters/drivers/providers/sprite/exec';
+
+const SUDO = ['/usr/bin/sudo', '-n', '-E', '--'];
+const AGENT = ['/usr/sbin/runuser', '-u', 'agent', '--'];
+
+/**
+ * builds an outcome the stubbed client returns
+ * @param overrides fields that differ from a clean exit
+ * @returns the captured result of a command
+ */
+function outcome(overrides: Partial<ExecOutcome> = {}): ExecOutcome {
+  return {
+    exitCode: 0,
+    stdout: 'out',
+    stderr: '',
+    truncated: false,
+    ...overrides,
+  };
+}
+
+/**
+ * binds a channel to Sprite box over a client with stubbed exec calls
+ * @param result outcome every command returns
+ * @returns the client and the channel
+ */
+function harness(result: ExecOutcome = outcome()): {
+  api: SpritesApi;
+  channel: SpriteGuestChannel;
+} {
+  const api = new SpritesApi('token');
+  vi.spyOn(api, 'exec').mockResolvedValue(result);
+  vi.spyOn(api, 'execSession').mockResolvedValue(result);
+
+  return {
+    api,
+    channel: new SpriteGuestChannel({
+      api,
+      sprite: 'box',
+      restorableServices: [],
+    }),
+  };
+}
 
 describe('cl:SpriteGuestChannel', () => {
-  it.each([
-    { sprite: unrestricted, restricted: false },
-    { sprite: restricted, restricted: true },
-  ])(
-    'should enforce the observed network policy ($sprite.name)',
-    async ({ sprite, restricted }) => {
-      const channel = new SpriteGuestChannel({
-        sprite,
-        restorableServices: [],
+  it('should control the Sprite services through the Sprites service API', () => {
+    expect(harness().channel.services).toBeInstanceOf(SpriteServiceControl);
+  });
+
+  describe('mt:exec', () => {
+    it('should run a plain command as root through sudo on the REST endpoint', async () => {
+      const { api, channel } = harness(outcome({ exitCode: 3, stderr: 'e' }));
+
+      const result = await channel.exec({
+        program: '/bin/ls',
+        arguments: ['/'],
       });
 
-      const pending = channel.assertUnrestrictedNetwork();
-
-      if (restricted) {
-        await expect(pending).rejects.toThrow(/network policy/iu);
-      } else {
-        await expect(pending).resolves.toBeUndefined();
-      }
-    },
-  );
-
-  it('should return failed command output from SDK execution errors', async () => {
-    const channel = new SpriteGuestChannel({
-      sprite: failing,
-      restorableServices: [],
+      expect(result).toEqual({ exitCode: 3, stdout: 'out', stderr: 'e' });
+      expect(api.exec).toHaveBeenCalledWith('box', {
+        argv: [...SUDO, '/bin/ls', '/'],
+        timeoutMs: 120_000,
+      });
+      expect(api.execSession).not.toHaveBeenCalled();
     });
 
-    await expect(
-      channel.exec({ program: '/bin/false', arguments: [] }),
-    ).resolves.toEqual({
-      exitCode: 7,
-      stdout: 'partial output',
-      stderr: 'denied',
+    it('should run a command with input or environment as the agent through a session', async () => {
+      const { api, channel } = harness();
+
+      await channel.exec({
+        program: '/bin/sh',
+        arguments: ['-s'],
+        account: 'agent',
+        environment: { PATH: '/usr/bin' },
+        input: 'echo hi',
+        timeoutMs: 5000,
+      });
+
+      expect(api.execSession).toHaveBeenCalledWith('box', {
+        argv: [...SUDO, ...AGENT, '/bin/sh', '-s'],
+        env: { PATH: '/usr/bin' },
+        stdin: 'echo hi',
+        timeoutMs: 5000,
+      });
+      expect(api.exec).not.toHaveBeenCalled();
+    });
+
+    it('should use a session for environment alone', async () => {
+      const { api, channel } = harness();
+
+      await channel.exec({
+        program: '/bin/env',
+        arguments: [],
+        environment: { HOME: '/root' },
+      });
+
+      expect(api.execSession).toHaveBeenCalledOnce();
+    });
+
+    it('should fail when the API cut the output short', async () => {
+      const { channel } = harness(outcome({ truncated: true }));
+
+      await expect(
+        channel.exec({ program: '/bin/cat', arguments: ['/big'] }),
+      ).rejects.toMatchObject({
+        code: 'failed',
+        message:
+          'A command on Sprite box wrote more output than the Sprites API returns, so its output was cut short',
+      });
+    });
+  });
+
+  describe('mt:spawn', () => {
+    it('should return the exec session started through sudo', () => {
+      const { api, channel } = harness();
+      const session = {} as SpriteExecSession;
+      const spawn = vi.spyOn(api, 'spawn').mockReturnValue(session);
+
+      const process = channel.spawn({
+        program: '/bin/bash',
+        arguments: [],
+        environment: { TERM: 'dumb' },
+      });
+
+      expect(process).toBe(session);
+      expect(spawn).toHaveBeenCalledWith('box', {
+        argv: [...SUDO, '/bin/bash'],
+        env: { TERM: 'dumb' },
+      });
+    });
+  });
+
+  describe('mt:exists', () => {
+    it('should report an existing path', async () => {
+      const { api, channel } = harness();
+
+      expect(await channel.exists('/etc/hosts')).toBe(true);
+      expect(api.exec).toHaveBeenCalledWith('box', {
+        argv: [...SUDO, '/usr/bin/test', '-e', '/etc/hosts'],
+        timeoutMs: 30_000,
+      });
+    });
+
+    it('should report a missing path', async () => {
+      const { channel } = harness(outcome({ exitCode: 1 }));
+
+      expect(await channel.exists('/nope')).toBe(false);
+    });
+
+    it('should fail when the check itself fails', async () => {
+      const { channel } = harness(
+        outcome({ exitCode: 2, stderr: ' sudo: denied \n' }),
+      );
+
+      await expect(channel.exists('/x')).rejects.toMatchObject({
+        code: 'failed',
+        message: 'test -e /x exited 2: sudo: denied',
+      });
+    });
+  });
+
+  describe('mt:read', () => {
+    it('should read a file as root', async () => {
+      const { api, channel } = harness(outcome({ stdout: 'contents' }));
+
+      expect(await channel.read('/etc/hosts')).toBe('contents');
+      expect(api.exec).toHaveBeenCalledWith('box', {
+        argv: [...SUDO, '/bin/cat', '--', '/etc/hosts'],
+        timeoutMs: 30_000,
+      });
+    });
+
+    it('should fail when the file cannot be read', async () => {
+      const { channel } = harness(
+        outcome({ exitCode: 1, stderr: 'cat: /x: No such file or directory' }),
+      );
+
+      await expect(channel.read('/x')).rejects.toMatchObject({
+        code: 'failed',
+        message: 'cat /x exited 1: cat: /x: No such file or directory',
+      });
+    });
+  });
+
+  describe('mt:assertUnrestrictedNetwork', () => {
+    it('should accept a Sprite without network rules', async () => {
+      const { api, channel } = harness();
+      vi.spyOn(api, 'getNetworkPolicy').mockResolvedValue({ rules: [] });
+
+      await expect(
+        channel.assertUnrestrictedNetwork(),
+      ).resolves.toBeUndefined();
+      expect(api.getNetworkPolicy).toHaveBeenCalledWith('box');
+    });
+
+    it('should refuse a Sprite whose network policy is enforced', async () => {
+      const { api, channel } = harness();
+      vi.spyOn(api, 'getNetworkPolicy').mockResolvedValue({
+        rules: [{ action: 'deny', domain: '*' }],
+      });
+
+      await expect(channel.assertUnrestrictedNetwork()).rejects.toThrow(
+        'Sprite network policy is enforced; refusing to replace its DNS configuration. No network policy was changed.',
+      );
     });
   });
 });

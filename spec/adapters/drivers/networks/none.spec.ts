@@ -9,7 +9,7 @@ import { registry } from '#composition/registry';
 
 import { createFilesystemSprite, guestOf } from '../../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
+import type { GuestExecute } from '../../../mocks/sprites';
 
 /**
  * builds a guest that records every command it is asked to run
@@ -17,7 +17,7 @@ import type { Sprite } from '@fly/sprites';
  * @returns the guest and the recorded commands
  */
 function recordingGuest(root: string) {
-  const execute = vi.fn<Sprite['execFile']>(async () => ({
+  const execute = vi.fn<GuestExecute>(async () => ({
     stdout: '',
     stderr: '',
     exitCode: 0,
@@ -77,7 +77,7 @@ describe('None network driver', () => {
     ).resolves.toEqual({ ok: true, status: 'no device identity recorded' });
     expect(recordIdentity).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
-    expect(sprite.spawn).not.toHaveBeenCalled();
+    expect(sprite.api.spawn).not.toHaveBeenCalled();
   });
 
   it('should report a neutral not-configured status without asking the guest', async () => {

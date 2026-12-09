@@ -1,6 +1,6 @@
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { prepareCreate } from '#application/create/preflight';
 import { registry } from '#composition/registry';
 
@@ -46,7 +46,7 @@ const request = {
 } satisfies CommandRequest;
 
 /** an organization-scoped token in the shape the Sprites API issues */
-const ORGANIZATION_TOKEN = 'selection-org/1234/0123abcd/4567ef89';
+const ORGANIZATION_TOKEN = 'fm2_selection-org-key';
 
 const providerCalls = vi.fn();
 
@@ -60,12 +60,8 @@ function guardProviderBoundary(): void {
       throw new Error('provider bound');
     },
   );
-  for (const method of [
-    'listAllSprites',
-    'createSprite',
-    'getSprite',
-  ] as const) {
-    vi.spyOn(SpritesClient.prototype, method).mockImplementation(() => {
+  for (const method of ['listSprites', 'createSprite', 'getSprite'] as const) {
+    vi.spyOn(SpritesApi.prototype, method).mockImplementation(() => {
       providerCalls(method);
 
       throw new Error(`provider ${method}`);

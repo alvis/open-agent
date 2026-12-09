@@ -1,32 +1,28 @@
 import { guestAsset } from '#adapters/guest/platform/assets';
 import { SHARED_MODE } from '#domain/guest';
-import {
-  checkOperation,
-  currentOperation,
-  runOperation,
-} from '#kernel/operation';
+import { checkOperation, currentOperation } from '#kernel/operation';
 import { ProviderFault } from '#kernel/provider-fault';
 
 import { SPRITE_CAPABILITIES } from './sprite/capabilities';
 import { SpriteGuestChannel } from './sprite/channel';
-import { createSpritesClient } from './sprite/client';
+import { SpritesApi } from './sprite/client';
 import { createManagedSprite } from './sprite/creation';
-import { callSprites } from './sprite/failures';
-import { mergeMetadataLabels } from './sprite/labels';
+import { MANAGED_LABEL, mergeMetadataLabels } from './sprite/labels';
 import { SPRITE_MACHINE } from './sprite/machines';
-import { SPRITE_PREREQUISITES, preflightSprite } from './sprite/prerequisites';
+import { preflightSprite, SPRITE_PREREQUISITES } from './sprite/prerequisites';
 import {
   assertManaged,
   assertVerifiedWorkstation,
   isManaged,
   toRecord,
 } from './sprite/records';
-
-import type { Sprite, SpritesClient } from '@fly/sprites';
+import { growSpriteDisk } from './sprite/storage';
+import { URL_PROXY_ASSET, URL_SERVICE, urlService } from './sprite/url';
 
 import type {
   ProviderBinding,
   ProviderDriver,
+  StorageExtension,
 } from '#application/ports/drivers';
 import type {
   GuestChannel,
@@ -49,19 +45,21 @@ import type {
   WorkstationRecord,
 } from '#domain/workstation';
 
-/** live provider state shared by every record one bound driver returns */
+import type { SpriteRecord } from './sprite/wire';
+
+/** what an authenticated driver keeps between calls */
 interface SpriteSession {
-  /** authenticated provider client */
-  client: SpritesClient;
-  /** SDK object behind each record this driver returned */
-  sprites: WeakMap<WorkstationRecord, Sprite>;
-  /** one channel per workstation identity, so guest transactions are shared */
+  /** authenticated Sprites client */
+  api: SpritesApi;
+  /** the Sprite each record this driver returned was read from */
+  sprites: WeakMap<WorkstationRecord, SpriteRecord>;
+  /** one guest channel per workstation id */
   channels: Map<string, SpriteGuestChannel>;
-  /** managed services the channels may stop and restore around a replacement */
+  /** managed services that may be stopped and restored around a replacement */
   restorableServices: readonly string[];
 }
 
-/** Fly Sprites as a provider driver */
+/** a Fly Sprite on Sprites 2 behind the provider contract, on the hand-written REST and exec client */
 export class SpriteProvider implements ProviderDriver<'sprite'> {
   public readonly id = 'sprite';
   public readonly kind = 'providers';
@@ -84,20 +82,22 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
     'drivers/providers/sprite/awake.sh',
     SHARED_MODE,
   );
+  // the URL reaches the agent through a proxy that tells it the URL is HTTPS
+  public readonly exposureAsset = URL_PROXY_ASSET;
   readonly #session?: SpriteSession;
 
   /**
-   * binds the driver to an optional provider session
-   * @param session authenticated session; absent for the catalog declaration
+   * creates an unbound declaration, or a driver bound to one client
+   * @param session client and per-binding caches, absent for the declaration
    */
   constructor(session?: SpriteSession) {
     this.#session = session;
   }
 
   /**
-   * checks the Sprites token offline before any provider call
-   * @param params resolved credential and host tool lookup
-   * @returns every missing or misconfigured prerequisite with its fix
+   * checks the declared prerequisites without a provider call
+   * @param params credential sources and host facts
+   * @returns every unmet prerequisite
    */
   public async preflight(
     params: ProviderPreflightParams,
@@ -106,13 +106,13 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * binds a Sprites API token with requests bounded by time and cancellation
-   * @param binding Sprites API token and the services core may restore
-   * @returns a driver bound to the token
+   * binds a driver to one Sprites API key
+   * @param binding credential and restorable services
+   * @returns the bound driver
    */
   public authenticate(binding: ProviderBinding): SpriteProvider {
     return new SpriteProvider({
-      client: createSpritesClient(binding.credential),
+      api: new SpritesApi(binding.credential),
       sprites: new WeakMap(),
       channels: new Map(),
       restorableServices: [...binding.restorableServices],
@@ -120,126 +120,119 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * lists every managed Sprite from the live paginated provider API
-   * @returns current managed workstations
+   * lists the managed workstations
+   * @returns one record per managed Sprite
    */
   public async list(): Promise<WorkstationRecord[]> {
-    const session = this.#bound();
-    const sprites = await runOperation(async () =>
-      callSprites(async () => session.client.listAllSprites()),
-    );
+    const { api } = this.#bound();
+    const sprites = await api.listSprites({ labels: [MANAGED_LABEL] });
 
     return sprites.filter(isManaged).map((sprite) => this.#record(sprite));
   }
 
   /**
-   * fetches and verifies a managed Sprite before inspection or mutation
-   * @param name requested Sprite name
-   * @returns verified managed workstation
+   * reads one managed workstation
+   * @param name what the Sprite is called
+   * @returns its record
    */
   public async get(name: string): Promise<WorkstationRecord> {
     return this.#record(await this.#fetchVerified(name));
   }
 
   /**
-   * tells whether any Sprite, managed or not, already uses a name
-   * @param name proposed Sprite name
-   * @returns true when creating the name would collide
+   * tells whether any Sprite, managed or not, already has a name
+   * @param name requested name
+   * @returns true when the name is taken
    */
   public async isNameTaken(name: string): Promise<boolean> {
-    const { client } = this.#bound();
-    const sprites = await runOperation(async () =>
-      callSprites(async () => client.listAllSprites()),
-    );
+    const { api } = this.#bound();
+    const sprites = await api.listSprites({ prefix: name });
 
     return sprites.some((sprite) => sprite.name === name);
   }
 
   /**
-   * creates one privately routed Sprite labelled with ownership and profile summary
-   * @param name requested Sprite name
+   * creates a managed workstation
+   * @param name requested name
    * @param profile validated profile
-   * @returns created private workstation
+   * @returns its record
    */
   public async create(
     name: string,
     profile: WorkstationProfile,
   ): Promise<WorkstationRecord> {
-    const { client } = this.#bound();
+    const { api } = this.#bound();
 
-    return this.#record(await createManagedSprite({ client, name, profile }));
+    return this.#record(await createManagedSprite({ api, name, profile }));
   }
 
   /**
-   * revalidates the immutable identity before permanent deletion
-   * @param workstation previously reviewed workstation
+   * deletes a workstation that kept its identity and organization
+   * @param workstation record of the target Sprite
    */
   public async delete(workstation: WorkstationRecord): Promise<void> {
-    const { client } = this.#bound();
+    const { api } = this.#bound();
     const { name } = workstation;
     const sprite = await this.#fetchVerified(name);
     if (
       sprite.id !== workstation.id ||
-      sprite.organizationName !== workstation.organization
+      sprite.organization !== workstation.organization
     ) {
       throw new ProviderFault({
         code: 'ownership-mismatch',
         message: `Sprite ${name} changed identity or organization before deletion`,
       });
     }
-    await runOperation(async () =>
-      callSprites(async () => client.deleteSprite(name)),
-    );
+    await api.deleteSprite(name);
   }
 
   /**
-   * merges owned labels without disturbing labels installed by other systems
-   * @param workstation managed workstation
-   * @param metadata setup state and optional profile summary to record
-   * @returns the workstation as labelled after the update
+   * records metadata in the Sprite's labels, keeping the others
+   * @param workstation record of the target Sprite
+   * @param metadata metadata to record
+   * @returns the updated record
    */
   public async setMetadata(
     workstation: WorkstationRecord,
     metadata: WorkstationMetadata,
   ): Promise<WorkstationRecord> {
+    const { api } = this.#bound();
     const sprite = await this.#sprite(workstation);
     assertManaged(sprite);
-    const updated = await runOperation(async () =>
-      callSprites(async () =>
-        sprite.update({ labels: mergeMetadataLabels(sprite.labels, metadata) }),
+
+    return this.#record(
+      await api.updateLabels(
+        sprite.name,
+        mergeMetadataLabels(sprite.labels, metadata),
       ),
     );
-
-    return this.#record(updated);
   }
 
   /**
-   * applies the provider URL authentication mode; the URL routes the one
-   * HTTP port the agent service registered, so the port needs no setting here
-   * @param workstation managed workstation
-   * @param _port ACP agent port, already routed by its service definition
-   * @param visibility who may reach the URL
+   * routes the Sprite URL to a port, through the URL proxy, and sets who may
+   * reach it
+   * @param workstation record of the target Sprite
+   * @param port guest port the URL serves
+   * @param visibility public, or private to the Sprite's organization
    */
   public async expose(
     workstation: WorkstationRecord,
-    _port: number,
+    port: number,
     visibility: ExposureVisibility,
   ): Promise<void> {
+    const { api } = this.#bound();
     const sprite = await this.#sprite(workstation);
     assertManaged(sprite);
-    await runOperation(async () =>
-      callSprites(async () =>
-        sprite.updateURLSettings({
-          auth: visibility === 'public' ? 'public' : 'sprite',
-        }),
-      ),
-    );
+    await api.putService(sprite.name, URL_SERVICE, urlService(port));
+    await api.updateUrlSettings(sprite.name, {
+      auth: visibility === 'public' ? 'public' : 'sprite',
+    });
   }
 
   /**
-   * leaves the workstation as it is: a Sprite has one size and configures none
-   * @param workstation managed workstation
-   * @returns the same workstation
+   * keeps the size: a Sprite has one fixed machine
+   * @param workstation record of the target Sprite
+   * @returns the same record
    */
   public async resize(
     workstation: WorkstationRecord,
@@ -248,20 +241,39 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * opens the guest channel, sharing one channel per workstation identity
-   * @param workstation managed workstation
-   * @returns the guest channel
+   * grows the Sprite's disk, restarting it cold when the disk must grow
+   * @param workstation record of the target Sprite
+   * @param sizeGb size, in whole GB, the disk must reach
+   * @returns the size the Sprite reports, usable at once
+   */
+  public async extendStorage(
+    workstation: WorkstationRecord,
+    sizeGb: number,
+  ): Promise<StorageExtension> {
+    const { api } = this.#bound();
+    const sprite = await this.#sprite(workstation);
+    assertManaged(sprite);
+
+    return growSpriteDisk({ api, name: sprite.name, sizeGb });
+  }
+
+  /**
+   * opens the guest channel of a workstation, once per workstation
+   * @param workstation record of the target Sprite
+   * @returns its guest channel
    */
   public async openGuest(
     workstation: WorkstationRecord,
   ): Promise<GuestChannel> {
-    const { channels, restorableServices } = this.#bound();
+    const { api, channels, restorableServices } = this.#bound();
     const existing = channels.get(workstation.id);
     if (existing) {
       return existing;
     }
+    const sprite = await this.#sprite(workstation);
     const channel = new SpriteGuestChannel({
-      sprite: await this.#sprite(workstation),
+      api,
+      sprite: sprite.name,
       restorableServices,
     });
     channels.set(workstation.id, channel);
@@ -270,9 +282,9 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * opens a root shell over the exec API, behind `sudo -n` as every privileged Sprite command is
-   * @param workstation managed workstation
-   * @param shell absolute path of the OS family's shell
+   * starts a root shell without a terminal
+   * @param workstation record of the target Sprite
+   * @param shell shell program
    * @returns the running shell
    */
   public async openRootShell(
@@ -285,17 +297,16 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * a Sprite wakes on its first exec and runs no boot script of open-agent's,
-   * so there is nothing to wait for
-   * @param _workstation managed workstation
+   * returns at once: the exec API wakes a sleeping Sprite itself
+   * @param _workstation the workstation
    */
   public async awaitGuestReady(_workstation: WorkstationRecord): Promise<void> {
     // the Sprite exec API waits for a sleeping Sprite to wake itself
   }
 
   /**
-   * requires a bound credential before any provider call
-   * @returns the authenticated session
+   * reads the bound session
+   * @returns the session
    */
   #bound(): SpriteSession {
     if (!this.#session) {
@@ -309,11 +320,11 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * records the SDK object behind a returned workstation
-   * @param sprite freshly observed Sprite
-   * @returns the workstation record
+   * projects a Sprite and remembers which Sprite the record came from
+   * @param sprite Sprite as the API reported it
+   * @returns its record
    */
-  #record(sprite: Sprite): WorkstationRecord {
+  #record(sprite: SpriteRecord): WorkstationRecord {
     const record = toRecord(sprite);
     this.#bound().sprites.set(record, sprite);
 
@@ -321,12 +332,12 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * resolves the SDK object behind a record, refetching one this driver did
-   * not return and rejecting when its immutable identity no longer matches
-   * @param workstation managed workstation
-   * @returns the Sprite behind the record
+   * finds the Sprite behind a record, reading it again when this driver did
+   * not return the record, and refusing one that changed identity
+   * @param workstation record of the target Sprite
+   * @returns its Sprite
    */
-  async #sprite(workstation: WorkstationRecord): Promise<Sprite> {
+  async #sprite(workstation: WorkstationRecord): Promise<SpriteRecord> {
     const known = this.#bound().sprites.get(workstation);
     if (known) {
       return known;
@@ -343,17 +354,14 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 
   /**
-   * fetches a Sprite and requires immutable identity and ownership
-   * @param name requested Sprite name
-   * @returns verified managed Sprite
+   * reads a Sprite and verifies it is a managed workstation
+   * @param name what the Sprite is called
+   * @returns the Sprite, checked as managed
    */
-  async #fetchVerified(name: string): Promise<Sprite> {
-    const { client } = this.#bound();
+  async #fetchVerified(name: string): Promise<SpriteRecord> {
+    const { api } = this.#bound();
     const operation = currentOperation();
-    const sprite = await runOperation(
-      async () => callSprites(async () => client.getSprite(name)),
-      operation,
-    );
+    const sprite = await api.getSprite(name);
     assertVerifiedWorkstation(sprite, name);
     operation?.identify({ name: sprite.name, id: sprite.id });
     checkOperation(operation);
@@ -362,5 +370,5 @@ export class SpriteProvider implements ProviderDriver<'sprite'> {
   }
 }
 
-/** the unbound Sprite provider registered in the catalog */
+/** the unbound Sprites provider declaration */
 export const sprite = new SpriteProvider();

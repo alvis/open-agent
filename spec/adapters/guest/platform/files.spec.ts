@@ -26,7 +26,7 @@ describe('fn:writeGuestFile', () => {
         writeGuestFile(guestOf(sprite), { path, contents: 'private' }),
       ).rejects.toThrow(/home files must be changed as their owning account/);
     }
-    expect(sprite.execFile).not.toHaveBeenCalled();
-    expect(sprite.execFileHTTP).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
   });
 });

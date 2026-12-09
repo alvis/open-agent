@@ -1,11 +1,10 @@
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { openWorkstationSession } from '#adapters/guest/platform/session/open';
 import { SetupConnection } from '#adapters/guest/session/connection';
 import { registry } from '#composition/registry';
 
-import { guestOf } from '../../../mocks/sprites';
+import { guestOf, spriteNamed } from '../../../mocks/sprites';
 
 import type { GuestSession, SessionCommand } from '#application/ports/session';
 import type { OsRelease } from '#domain/guest';
@@ -146,9 +145,7 @@ describe('cl:SetupConnection', () => {
   });
 
   it('should run guest commands through the session and use provider services', async () => {
-    const channel = guestOf(
-      new Sprite('test', new SpritesClient('test-token')),
-    );
+    const channel = guestOf(spriteNamed('test'));
     vi.spyOn(registry.providers.sprite, 'openGuest').mockImplementationOnce(
       async () => channel,
     );
@@ -168,9 +165,7 @@ describe('cl:SetupConnection', () => {
   });
 
   it('should control runit services through the session on a Fly machine', async () => {
-    const channel = guestOf(
-      new Sprite('test', new SpritesClient('test-token')),
-    );
+    const channel = guestOf(spriteNamed('test'));
     vi.spyOn(channel.services, 'list').mockImplementation(async () => {
       throw new Error('Provider services must not handle this guest');
     });

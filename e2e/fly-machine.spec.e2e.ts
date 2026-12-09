@@ -1796,7 +1796,9 @@ describe('Fly Machine provider probe', () => {
       const inventory = createFlyInventory(token);
       const body = token.replace(/^FlyV1\s+/u, '');
       const narrowed = await deriveSshToken(token, 1);
-      const sprites = process.env[credentialVariable('sprite')]?.trim();
+      // an fm2_ Sprites key and a Fly token cannot be told apart offline, so
+      // the wrong-provider case uses the older Sprites shape Fly refuses
+      const sprites = 'control-org/1234/0123abcd/4567ef89';
       // the narrowed token is no TEST_* value, so it is named here
       const redact = createRedactor(process.env, {
         DERIVED_SSH_TOKEN: narrowed,
@@ -1863,7 +1865,7 @@ describe('Fly Machine provider probe', () => {
             code: parsed.error.code,
             message: parsed.error.message,
             details: parsed.error.details,
-            leaked: [token, body, narrowed, sprites ?? ''].some(
+            leaked: [token, body, narrowed, sprites].some(
               (secret) => secret !== '' && output.includes(secret),
             ),
             created: await inventory.hasWorkstation(name),
@@ -1887,7 +1889,7 @@ describe('Fly Machine provider probe', () => {
           [FLY_TOKEN]: narrowed,
         });
         const wrongProvider = await attempt('sprites', withFly, {
-          [FLY_TOKEN]: sprites ?? '',
+          [FLY_TOKEN]: sprites,
         });
 
         expect(nothing).toEqual({

@@ -4,7 +4,7 @@
 
 Each provider declares what its persistent storage can do as one `storage` capability: its size, its limit, and how it grows. Workstations then grow their storage before it fills on every provider able to do so, and no code outside a provider names a provider to decide it.
 
-- Status: `Accepted`
+- Status: `Accepted`, partly superseded by [ADR-22](adr-22-sprites-2.md) for its Sprites 1 parts: a Sprite now grows on request, at a restart, up to 1024 GB
 - Date: `2026-11-07`
 
 ## 🎯 Motivation

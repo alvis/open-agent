@@ -28,11 +28,12 @@ import {
   createFilesystemSprite,
   guestOf,
   holdServices,
+  runningService,
+  servicesActedOn,
   workstationOf,
 } from '../../mocks/sprites';
 
-import type { ServiceWithState, Sprite } from '@fly/sprites';
-
+import type { SpriteServiceStatus } from '#adapters/drivers/providers/sprite/service-wire';
 import type { NetworkWithDaemon } from '#application/catalog/networks';
 import type { ResolvedInputs } from '#application/input/types';
 import type { ApplicationDependencies } from '#application/ports/dependencies';
@@ -49,6 +50,8 @@ import type {
 } from '#domain/observations/network';
 import type { WorkstationProfile } from '#domain/profile';
 import type { ServiceDefinition } from '#domain/services';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 interface InstallationPlanBoundaryParams {
   context: SetupContext;
@@ -104,7 +107,7 @@ function withTailscale(
  * @param profile selected profile whose network was installed
  */
 async function recordNetwork(
-  sprite: Sprite,
+  sprite: FilesystemSprite,
   identity?: GuestNetworkIdentity,
   profile: WorkstationProfile = TAILSCALE_PROFILE,
 ): Promise<void> {
@@ -120,7 +123,7 @@ async function recordNetwork(
     },
     networkIdentity: identity,
   });
-  await sprite.filesystem().writeFile(
+  await sprite.files.writeFile(
     ENVIRONMENT_PATH,
     JSON.stringify({
       ...environment,
@@ -136,7 +139,7 @@ async function recordNetwork(
  * @returns the selected setup context
  */
 function setupContext(
-  sprite: Sprite,
+  sprite: FilesystemSprite,
   overrides: Partial<
     Pick<SetupContext, 'input' | 'profile' | 'networkEnrolled'>
   > = {},
@@ -304,7 +307,7 @@ describe('fn:setupNetwork', () => {
       join(tmpdir(), 'open-agent-setup-disable-plan-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite.filesystem().writeFile(
+    await sprite.files.writeFile(
       ENVIRONMENT_PATH,
       JSON.stringify(
         environmentOf(TAILSCALE_PROFILE, {
@@ -358,12 +361,10 @@ describe('fn:setupNetwork', () => {
         join(tmpdir(), 'open-agent-setup-install-network-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      await sprite
-        .filesystem()
-        .writeFile(
-          ENVIRONMENT_PATH,
-          JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
-        );
+      await sprite.files.writeFile(
+        ENVIRONMENT_PATH,
+        JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
+      );
       const guest = guestOf(sprite);
       const profile = TAILSCALE_PROFILE;
       const enroll = vi.fn<NetworkDriver['enroll']>(async () => {
@@ -437,12 +438,10 @@ describe('fn:setupNetwork', () => {
       join(tmpdir(), 'open-agent-setup-no-network-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite
-      .filesystem()
-      .writeFile(
-        ENVIRONMENT_PATH,
-        JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
-      );
+    await sprite.files.writeFile(
+      ENVIRONMENT_PATH,
+      JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
+    );
     const context = setupContext(sprite);
 
     const result = await setupNetwork(dependencies, guestOf(sprite), context);
@@ -830,31 +829,21 @@ describe('fn:disableNetwork', () => {
         join(tmpdir(), 'open-agent-disable-network-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      await sprite
-        .filesystem()
-        .writeFile(
-          ENVIRONMENT_PATH,
-          JSON.stringify(environmentOf(ACTIVE_PROFILE)),
-        );
+      await sprite.files.writeFile(
+        ENVIRONMENT_PATH,
+        JSON.stringify(environmentOf(ACTIVE_PROFILE)),
+      );
       const services = holdServices(sprite);
       const agentName = registry.agents[ACTIVE_PROFILE.agent].service.name;
       if (daemonPresent) {
-        services.set(DAEMON.name, {
-          name: DAEMON.name,
-          cmd: DAEMON.command,
-          args: [],
-          needs: [],
-          state: { name: DAEMON.name, status: 'running' },
-        } satisfies ServiceWithState);
+        services.set(DAEMON.name, runningService([DAEMON.command]));
       }
       if (agentPresent) {
         services.set(agentName, {
-          name: agentName,
-          cmd: '/bin/true',
-          args: [],
+          process: { argv: ['/bin/true'] },
           needs: needsDaemon ? [DAEMON.name] : [],
-          state: { name: agentName, status },
-        } satisfies ServiceWithState);
+          runtime: { running: status === 'running' },
+        } satisfies SpriteServiceStatus);
       }
       const release = vi.fn<NetworkDriver['release']>(async () => undefined);
       const network = {
@@ -876,12 +865,10 @@ describe('fn:disableNetwork', () => {
         ),
       ).resolves.toBeUndefined();
 
-      expect(
-        vi.mocked(sprite.stopService).mock.calls.map(([name]) => name),
-      ).toEqual(stops ? [agentName] : []);
-      expect(
-        vi.mocked(sprite.deleteService).mock.calls.map(([name]) => name),
-      ).toEqual(removes ? [agentName] : []);
+      expect(servicesActedOn(sprite, 'stop')).toEqual(stops ? [agentName] : []);
+      expect(servicesActedOn(sprite, 'delete')).toEqual(
+        removes ? [agentName] : [],
+      );
       expect(release).toHaveBeenCalledWith(
         guest,
         expect.objectContaining({
@@ -903,28 +890,14 @@ describe('fn:disableNetwork', () => {
       join(tmpdir(), 'open-agent-disable-stop-failure-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite
-      .filesystem()
-      .writeFile(
-        ENVIRONMENT_PATH,
-        JSON.stringify(environmentOf(ACTIVE_PROFILE)),
-      );
+    await sprite.files.writeFile(
+      ENVIRONMENT_PATH,
+      JSON.stringify(environmentOf(ACTIVE_PROFILE)),
+    );
     const agentName = registry.agents[ACTIVE_PROFILE.agent].service.name;
     const services = holdServices(sprite);
-    services.set(DAEMON.name, {
-      name: DAEMON.name,
-      cmd: DAEMON.command,
-      args: [],
-      needs: [],
-      state: { name: DAEMON.name, status: 'running' },
-    } satisfies ServiceWithState);
-    services.set(agentName, {
-      name: agentName,
-      cmd: '/bin/true',
-      args: [],
-      needs: [DAEMON.name],
-      state: { name: agentName, status: 'running' },
-    } satisfies ServiceWithState);
+    services.set(DAEMON.name, runningService([DAEMON.command]));
+    services.set(agentName, runningService(['/bin/true'], [DAEMON.name]));
     const guest = guestOf(sprite);
     vi.spyOn(guest.services, 'stop').mockResolvedValue(false);
     const release = vi.fn<NetworkDriver['release']>(async () => undefined);

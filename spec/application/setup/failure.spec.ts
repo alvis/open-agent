@@ -1,6 +1,6 @@
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SETUP_INCOMPLETE_LABEL,
@@ -14,21 +14,23 @@ import { CommandFault } from '#kernel/faults';
 import { InteractionExit } from '#kernel/navigation';
 
 import { dependencies } from '../../mocks/dependencies';
-import { providerOf } from '../../mocks/sprites';
+import { providerOf, spriteNamed } from '../../mocks/sprites';
 
 import type { WorkstationRecord } from '#domain/workstation';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 /**
  * binds a provider to one Sprite and returns its verified record
  * @param sprite Sprite the provider lookup returns
  * @returns the bound provider and the workstation record it returned
  */
-async function bindWorkstation(sprite: Sprite): Promise<{
+async function bindWorkstation(sprite: FilesystemSprite): Promise<{
   provider: ReturnType<typeof providerOf>;
   workstation: WorkstationRecord;
 }> {
-  vi.spyOn(sprite.client, 'getSprite').mockResolvedValue(sprite);
-  const provider = providerOf(sprite.client);
+  vi.spyOn(sprite.api, 'getSprite').mockResolvedValue(sprite);
+  const provider = providerOf(sprite.api);
 
   return { provider, workstation: await provider.get(sprite.name) };
 }
@@ -37,18 +39,12 @@ describe('fn:setupFailure', () => {
   it.each(['back', 'cancel'] as const)(
     'should report %s navigation as incomplete after changes and preserve unrelated labels',
     async (action) => {
-      const sprite = Object.assign(
-        new Sprite('primary', new SpritesClient('test-token')),
-        {
-          id: 'sprite-primary',
-          organizationName: 'test-organization',
-          labels: [MANAGED_LABEL, 'unrelated'],
-        },
-      );
-      const update = vi.fn<Sprite['update']>(async (options) =>
-        Object.assign(sprite, options),
-      );
-      Object.assign(sprite, { update });
+      const sprite = Object.assign(spriteNamed('primary'), {
+        id: 'sprite-primary',
+        organization: 'test-organization',
+        labels: [MANAGED_LABEL, 'unrelated'],
+      });
+      const update = vi.spyOn(sprite.api, 'updateLabels');
 
       const result = await setupFailure({
         ...(await bindWorkstation(sprite)),
@@ -88,7 +84,7 @@ describe('fn:setupFailure', () => {
       probeFailures: [],
     };
     const result = await setupFailure({
-      provider: providerOf(new SpritesClient('test-token')),
+      provider: providerOf(new SpritesApi('test-token')),
       workstation: {
         id: 'sprite-readiness',
         name: 'readiness-machine',
@@ -114,16 +110,13 @@ describe('fn:setupFailure', () => {
   });
 
   it('should report an unconfirmed label and merges original and recovery details without changing the primary code', async () => {
-    const sprite = Object.assign(
-      new Sprite('primary', new SpritesClient('test-token')),
-      {
-        id: 'sprite-primary',
-        organizationName: 'test-organization',
-        labels: [MANAGED_LABEL],
-      },
-    );
+    const sprite = Object.assign(spriteNamed('primary'), {
+      id: 'sprite-primary',
+      organization: 'test-organization',
+      labels: [MANAGED_LABEL],
+    });
     const labelFailure = new Error('label write refused');
-    vi.spyOn(sprite, 'update').mockRejectedValue(labelFailure);
+    vi.spyOn(sprite.api, 'updateLabels').mockRejectedValue(labelFailure);
     const prior = new Error('prior setup cause');
     const primary = new CommandFault({
       code: 'PREFLIGHT',
@@ -182,7 +175,7 @@ describe('fn:setupFailure', () => {
       'saf08-setup-resolved-key',
     );
     const result = await setupFailure({
-      provider: providerOf(new SpritesClient('test-token')),
+      provider: providerOf(new SpritesApi('test-token')),
       workstation: {
         id: 'sprite-primary',
         name: 'primary',

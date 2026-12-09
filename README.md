@@ -15,7 +15,7 @@ _Run a coding agent on a Fly Sprite or Fly Machine that sleeps when idle, wakes 
 
 </div>
 
-> 🧩 **Built on [T3 Code](https://github.com/pingdotgg/t3code), [Fly Sprites](https://sprites.dev/), [Fly Machines](https://fly.io/docs/machines/) and [Tailscale](https://tailscale.com/).** `open-agent` provisions the machine through the official Sprites SDK or the Fly Machines API and flyctl, installs and serves the router client, configures the Claude Code and Codex harnesses in their own native formats, and keeps the machine maintained, asleep when idle and awake while the agent works.
+> 🧩 **Built on [T3 Code](https://github.com/pingdotgg/t3code), [Fly Sprites](https://sprites.dev/), [Fly Machines](https://fly.io/docs/machines/) and [Tailscale](https://tailscale.com/).** `open-agent` provisions the machine through the Sprites API or the Fly Machines API and flyctl, installs and serves the router client, configures the Claude Code and Codex harnesses in their own native formats, and keeps the machine maintained, asleep when idle and awake while the agent works.
 
 <br/>
 <div align="center">
@@ -35,7 +35,7 @@ Use **Node.js 24 or newer**. Install the CLI from npm, or run it once with `npx`
 npm install -g open-agent
 ```
 
-Get a Sprites organization token in `SPRITES_API_KEY` for the default Fly Sprite provider, or a Fly organization token in `FLY_API_KEY` for `--provider fly-machine` (see [Prerequisites](#-prerequisites)); each token is needed only by its own provider. Then put an agent on a machine and pair your client with it:
+Get a Sprites organization token (`fm2_…`) in `SPRITES_API_KEY` for the default Fly Sprite provider, or a Fly organization token in `FLY_API_KEY` for `--provider fly-machine` (see [Prerequisites](#-prerequisites)); each token is needed only by its own provider. Then put an agent on a machine and pair your client with it:
 
 ```bash
 export SPRITES_API_KEY=…   # or let the interactive run prompt for it and save it on this computer
@@ -99,23 +99,23 @@ A coding agent on your laptop stops when the lid closes, and putting one on a re
 | ✅ Supported | ⚠️ Partial (see note) | ❌ Unsupported | 🔜 Planned |
 | ------------ | --------------------- | -------------- | ---------- |
 
-| Capability                     | Support | Notes                                                                                                                                         |
-| ------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| T3 Code router client (`t3`)   | ✅      | The sole public HTTP service; `stable` or `nightly` channel; a requested pairing code is attached to its URL                                  |
-| Other ACP clients              | 🔜      | Planned as further router clients beside T3 Code; router clients are pluggable drivers                                                        |
-| Claude Code harness (`claude`) | ✅      | Native settings, hooks and plugins; optional direct CLIProxyAPI routing                                                                       |
-| Codex harness (`codex`)        | ✅      | Native settings, hooks and plugins, kept separate from Claude's; optional direct CLIProxyAPI routing                                          |
-| Auto-suspend                   | ⚠️      | Harness heartbeat hooks and managed setup/update holds; arbitrary shells and tools can bypass hooks                                           |
-| Auto-wake on HTTP traffic      | ✅      | Both providers wake a sleeping machine on a request to its URL; only traffic-wakeable providers offer it                                      |
-| Persistent storage             | ✅      | Sprite disk; Fly Machine volume holding homes, tools, open-agent state and the apt cache                                                      |
-| Storage growth                 | ⚠️      | Fly Machine: grows automatically before it fills and on request with `setup --storage`, up to 500 GB; Sprite: a fixed 100 GB that cannot grow |
-| Tailscale private network      | ✅      | Joins your tailnet to reach your other machines privately; device cleanup on terminate                                                        |
-| Exit-node routing              | ✅      | Optional; requires an existing approved exit node and permitted access                                                                        |
-| Existing CLIProxyAPI hub       | ✅      | Optional client configuration, reachable inside your tailnet; open-agent does not host a new hub                                              |
-| No private network (`none`)    | ✅      | Default without network input; installs no network tool and registers no network service                                                      |
-| Fly Sprites (`sprite`)         | ✅      | Official SDK; authenticated provider operations and live machine discovery; one 8 CPU, 16 GB size                                             |
-| Fly Machines (`fly-machine`)   | ✅      | Machines API and `fly ssh console`; one app, machine and volume per workstation; resizable                                                    |
-| GitHub authentication          | ✅      | Separate protected native credentials for T3’s `agent` account and a Sprite’s `sprite` account                                                |
+| Capability                     | Support | Notes                                                                                                                                                                 |
+| ------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T3 Code router client (`t3`)   | ✅      | The sole public HTTP service; `stable` or `nightly` channel; a requested pairing code is attached to its URL                                                          |
+| Other ACP clients              | 🔜      | Planned as further router clients beside T3 Code; router clients are pluggable drivers                                                                                |
+| Claude Code harness (`claude`) | ✅      | Native settings, hooks and plugins; optional direct CLIProxyAPI routing                                                                                               |
+| Codex harness (`codex`)        | ✅      | Native settings, hooks and plugins, kept separate from Claude's; optional direct CLIProxyAPI routing                                                                  |
+| Auto-suspend                   | ⚠️      | Harness heartbeat hooks and managed setup/update holds; arbitrary shells and tools can bypass hooks                                                                   |
+| Auto-wake on HTTP traffic      | ✅      | Every provider wakes a sleeping machine on a request to its URL; only traffic-wakeable providers offer it                                                             |
+| Persistent storage             | ✅      | Sprite disk; Fly Machine volume holding homes, tools, open-agent state and the apt cache                                                                              |
+| Storage growth                 | ⚠️      | Fly Machine: grows automatically before it fills and on request with `setup --storage`, up to 500 GB; Sprite: on request only, up to 1024 GB, with a restart          |
+| Tailscale private network      | ✅      | Joins your tailnet to reach your other machines privately; device cleanup on terminate                                                                                |
+| Exit-node routing              | ✅      | Optional; requires an existing approved exit node and permitted access                                                                                                |
+| Existing CLIProxyAPI hub       | ✅      | Optional client configuration, reachable inside your tailnet; open-agent does not host a new hub                                                                      |
+| No private network (`none`)    | ✅      | Default without network input; installs no network tool and registers no network service                                                                              |
+| Fly Sprites (`sprite`)         | ✅      | Sprites API through its own client, no SDK; authenticated provider operations and live machine discovery; one 8 CPU, 16 GB size that suspends with its processes kept |
+| Fly Machines (`fly-machine`)   | ✅      | Machines API and `fly ssh console`; one app, machine and volume per workstation; resizable                                                                            |
+| GitHub authentication          | ✅      | Separate protected native credentials for T3’s `agent` account and a Sprite’s `sprite` account                                                                        |
 
 The CLI runs on your computer and requires Node.js 24+. Windows terminals and screen readers are not yet verified.
 
@@ -179,7 +179,7 @@ stateDiagram-v2
 
 One idle governor decides how long the workstation stays awake, from what the harnesses and the managed operations report. A Claude Code or Codex hook runs the root-owned `/opt/open-agent/guest/awake.sh` command: a prompt (`UserPromptSubmit`) opens a **turn hold**, every tool call (`PreToolUse`) is a **heartbeat** that refreshes it, and the end of the turn (`Stop`, `SessionEnd`) closes it — unless a background command the turn started is still running (a Claude Code background task or a Codex background terminal, each found by the mark its harness gives one), in which case the hold stays open until a later turn ends with none left, so the workstation does not sleep under the work and miss its result. Managed setup, update and create work opens a **managed hold** of its own, refreshed while the work runs and dropped once its process has exited. The workstation stays awake until the later of the last heartbeat plus the idle timeout (`--idle-minutes`, default 5) and the latest open hold, and no hold lasts longer than `--hold-max-minutes` (default 60) after its last refresh, so a turn whose end hook never fires lapses at that maximum.
 
-- **Sprite**: the deadline is mirrored into a Sprite task (`open-agent-awake`) that expires at the deadline and is removed when nothing keeps the workstation awake. A Sprite task cannot last more than 60 minutes, so `create` refuses an idle timeout or hold maximum above 60 for Sprite.
+- **Sprite**: the guest runs `sprite-env keep-awake --for <seconds>s` for the deadline, and `sprite-env keep-awake --release` once it has passed. The command needs no token on the guest. A hold lasts at most 60 minutes, so `create` refuses an idle timeout or hold maximum above 60 for Sprite. A Sprite suspends when idle with its processes kept.
 - **Fly Machine**: once the deadline passes, the governor's per-minute cron tick suspends the machine, or stops it when suspending is ruled out; see [Prerequisites](#fly-machine---provider-fly-machine). A URL request resumes a suspended machine or cold-boots a stopped one.
 
 The command never fails a turn: it exits 0 within eight seconds whatever happens, and every hook allows thirty, so a slow start on a busy or just-woken workstation does not cancel it. `show --inspect` and `doctor` report the governor (last heartbeat, open holds, deadline, last adapter result) and whether each harness has all four awake hooks installed. Arbitrary shells, third-party tools, and paths bypassing hooks may not keep the workstation awake.
@@ -191,7 +191,7 @@ The command never fails a turn: it exits 0 within eight seconds whatever happens
 - **Sprite**: the Sprite's own disk persists across sleep, so the whole filesystem is kept.
 - **Fly Machine**: a suspended machine resumes with its memory intact. A stopped machine loses its root filesystem, so the `agent` and `linuxbrew` homes, `/opt/open-agent` and an apt cache live on the machine's volume, and the boot script binds them back before the router client starts (see [Prerequisites](#fly-machine---provider-fly-machine)).
 
-**Storage growth.** On a Fly Machine the volume grows before it fills. It starts at 10 GB, or at `--storage GB` when that is larger, and by default Fly adds 10 GB, online and without a restart, whenever it is 80% full, up to a 100 GB limit; `--auto-extend-step`, `--auto-extend-at` and `--storage-limit` change each, and `--no-auto-extend` turns growth off. The limit is raised to the starting size and lowered to the Fly maximum of 500 GB, and a limit you supply outside that range is refused. The policy is fixed when the workstation is created. `setup NAME --storage GB` grows an existing workstation's volume now, past the growth limit up to 500 GB, but never shrinks it, and says so when the new space becomes usable only after a restart. A Sprite's disk is a fixed 100 GB: `create` reports its automatic growth as `unsupported`, and refuses `--auto-extend`, a `--storage` above 100 and `setup --storage`. Grown space is billed until the workstation is terminated.
+**Storage growth.** On a Fly Machine the volume grows before it fills. It starts at 10 GB, or at `--storage GB` when that is larger, and by default Fly adds 10 GB, online and without a restart, whenever it is 80% full, up to a 100 GB limit; `--auto-extend-step`, `--auto-extend-at` and `--storage-limit` change each, and `--no-auto-extend` turns growth off. The limit is raised to the starting size and lowered to the Fly maximum of 500 GB, and a limit you supply outside that range is refused. The policy is fixed when the workstation is created. `setup NAME --storage GB` grows an existing workstation's volume now, past the growth limit up to 500 GB, but never shrinks it, and says so when the new space becomes usable only after a restart. A Sprite's disk is 100 GB by default and grows only on request, up to 1024 GB: it does not grow online, so `setup NAME --storage GB` sets the larger size and then cold-restarts the Sprite, ending running sessions and processes. It asks first with a warning and a confirmation that defaults to no, `--yes` skips the question, and a run with no terminal is refused without it; a size the Sprite already runs with changes nothing and asks nothing, but a Sprite that reports no applied size is always asked. Grown space is billed until the workstation is terminated.
 
 Interactive `create` asks for the minimum storage after the minimum memory and, only on a provider that grows storage, whether to grow it and up to what size. `show --inspect` and `doctor` report the storage size, the space used and the growth policy (`on`, `off`, `unsupported`, or `not-recorded` for a workstation created before storage growth, which grows only through `setup --storage`). `doctor` warns, without failing readiness, when storage is 95% full, when it is past its growth threshold at its limit, or when it could not be measured.
 
@@ -221,9 +221,11 @@ Each provider declares the host tools and the management credential it needs. `c
 
 ### Fly Sprite (`--provider sprite`)
 
-- **Host tools**: none; the provider uses the Sprites SDK
-- **Credential**: `SPRITES_API_KEY`, a Sprites organization token for the organization that owns the workstations. Get one at [sprites.dev/account](https://sprites.dev/account): sign in with Fly and select the intended organization. `--provider-token-source env:NAME|file:PATH|keychain:SERVICE/ACCOUNT` selects another source; an interactive run can also prompt for it and save it on this computer
-- **Scope check**: a Fly API token (`FlyV1 …`, `fm2_…`, `fo1_…`) is refused offline, before any provider call, with the fix above and the source it came from. Any other value goes to the provider; one it rejects fails with `AUTH` and is never saved on this computer
+Fly Sprites on Sprites 2; every API call is sent the `sprites-api-version: 2026-12-01` header.
+
+- **Host tools**: none; the provider calls the API directly, with no SDK
+- **Credential**: `SPRITES_API_KEY`, a Sprites organization key (`fm2_…`) for the organization that owns the workstations. Get one at [sprites.dev/account](https://sprites.dev/account): sign in with Fly, select the intended organization and create a new token (`fm2_…`). `--provider-token-source env:NAME|file:PATH|keychain:SERVICE/ACCOUNT` selects another source; an interactive run can also prompt for it and save it on this computer, as `sprites`
+- **Scope check**: a Fly API token (`FlyV1 …`, `fo1_…`) and a Sprites token in the older format are refused offline, before any provider call, with the fix above and the source it came from. A Sprites key and a Fly organization token share the `fm2_` prefix, so a Fly organization token passes this check and fails with `AUTH` when the API rejects it; any value the provider rejects fails with `AUTH` and is never saved on this computer
 - **Learn more**: [Sprites CLI authentication](https://docs.fly.io/sprites/cli/authentication), [Sprites quickstart](https://docs.fly.io/sprites/quickstart)
 
 ### Fly Machine (`--provider fly-machine`)
@@ -319,7 +321,7 @@ GitHub access is optional. Eligible local `gh` discovery can supply a default; i
 GitHub setup runs native `gh auth login` with the selected token over stdin, configures HTTPS Git authentication, and checks `gh auth status`. It configures both accounts with separate protected credential stores:
 
 - **`agent`**: the non-root account used by T3
-- **`sprite`**: the Fly Sprite provider's default shell account; each provider declares its own shell accounts
+- **`sprite`**: the Fly Sprite provider's shell account; each provider declares its own shell accounts
 
 `--github-host` selects the GitHub host. Git/Jujutsu author and committer identity are configured separately from GitHub authentication.
 

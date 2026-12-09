@@ -1,17 +1,9 @@
-import { ExecError } from '@fly/sprites';
+import { ProviderFault } from '#kernel/provider-fault';
 
-import {
-  checkOperation,
-  currentOperation,
-  runOperation,
-} from '#kernel/operation';
-
-import { callSprites, toProviderFailure } from './failures';
+import { DEFAULT_EXEC_TIMEOUT_MS } from './command';
 import { privilegedArguments, SUDO_PROGRAM } from './privilege';
-import { SpriteGuestProcess } from './process';
-import { SpriteServiceControl } from './services';
 
-import type { ExecResult, Sprite } from '@fly/sprites';
+import { SpriteServiceControl } from './services';
 
 import type {
   GuestChannel,
@@ -21,33 +13,48 @@ import type {
 } from '#application/ports/guest-channel';
 import type { GuestCommand } from '#domain/guest-command';
 
-const DEFAULT_TIMEOUT_MS = 120_000;
-const KIBIBYTE_BYTES = 1024;
-const MAX_BUFFER_BYTES = KIBIBYTE_BYTES * KIBIBYTE_BYTES;
+import type { SpritesApi } from './client';
+import type { ExecOutcome } from './command';
+
+const CHECK_TIMEOUT_MS = 30_000;
+const MISSING_PATH_STATUS = 1;
+const DIAGNOSTIC_LENGTH = 300;
 const NETWORK_POLICY_MESSAGE =
   'Sprite network policy is enforced; refusing to replace its DNS configuration. No network policy was changed.';
 
 /** binds a guest channel to one Sprite */
 interface SpriteGuestChannelParams {
+  /** authenticated Sprites client */
+  api: SpritesApi;
   /** exact target Sprite */
-  sprite: Sprite;
+  sprite: string;
   /** managed services that may be stopped and restored around a replacement */
   restorableServices: readonly string[];
 }
 
-/** the Sprite exec, filesystem and service APIs behind the guest contract */
+/**
+ * the Sprites exec, policy and service APIs behind the guest contract;
+ * every command runs through sudo, a plain one through `POST /exec` and one
+ * with input or environment through a WebSocket session
+ */
 export class SpriteGuestChannel implements GuestChannel {
   public readonly services: GuestServiceControl;
-  readonly #sprite: Sprite;
+  readonly #api: SpritesApi;
+  readonly #sprite: string;
 
   /**
    * binds the channel to one Sprite
-   * @param params exact target Sprite and the services it may restore
+   * @param params client, exact target Sprite and the services it may restore
    */
   constructor(params: SpriteGuestChannelParams) {
-    const { sprite, restorableServices } = params;
+    const { api, sprite, restorableServices } = params;
+    this.#api = api;
     this.#sprite = sprite;
-    this.services = new SpriteServiceControl({ sprite, restorableServices });
+    this.services = new SpriteServiceControl({
+      api,
+      sprite,
+      restorableServices,
+    });
   }
 
   /**
@@ -56,48 +63,31 @@ export class SpriteGuestChannel implements GuestChannel {
    * @returns captured outcome
    */
   public async exec(command: GuestCommand): Promise<GuestExecResult> {
-    const execute =
-      command.input === undefined
-        ? this.#sprite.execFile.bind(this.#sprite)
-        : this.#sprite.execFileHTTP.bind(this.#sprite);
-    let result: ExecResult;
-    try {
-      result = await runOperation(async () =>
-        execute(SUDO_PROGRAM, commandArguments(command), {
-          env: command.environment && { ...command.environment },
-          signal: currentOperation()?.signal,
-          input: command.input,
-          timeout: command.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-          maxBuffer: MAX_BUFFER_BYTES,
-        }),
-      );
-    } catch (error) {
-      checkOperation();
-      if (!(error instanceof ExecError)) {
-        throw toProviderFailure(error);
-      }
-      result = error.result;
-    }
+    const argv = commandArgv(command);
+    const timeoutMs = command.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS;
+    const outcome =
+      command.input === undefined && command.environment === undefined
+        ? await this.#api.exec(this.#sprite, { argv, timeoutMs })
+        : await this.#api.execSession(this.#sprite, {
+            argv,
+            env: command.environment,
+            stdin: command.input,
+            timeoutMs,
+          });
 
-    return {
-      exitCode: result.exitCode,
-      stdout: String(result.stdout),
-      stderr: String(result.stderr),
-    };
+    return complete(this.#sprite, outcome);
   }
 
   /**
    * starts a privileged streaming process without a terminal
    * @param command command to start
-   * @returns the running process
+   * @returns the running exec session
    */
   public spawn(command: GuestCommand): GuestProcess {
-    return new SpriteGuestProcess(
-      this.#sprite.spawn(SUDO_PROGRAM, commandArguments(command), {
-        tty: false,
-        ...(command.environment && { env: { ...command.environment } }),
-      }),
-    );
+    return this.#api.spawn(this.#sprite, {
+      argv: commandArgv(command),
+      env: command.environment,
+    });
   }
 
   /**
@@ -106,7 +96,16 @@ export class SpriteGuestChannel implements GuestChannel {
    * @returns true when the path exists
    */
   public async exists(path: string): Promise<boolean> {
-    return callSprites(async () => this.#sprite.filesystem().exists(path));
+    const result = await this.exec({
+      program: '/usr/bin/test',
+      arguments: ['-e', path],
+      timeoutMs: CHECK_TIMEOUT_MS,
+    });
+    if (result.exitCode !== 0 && result.exitCode !== MISSING_PATH_STATUS) {
+      throw guestFailure(`test -e ${path}`, result);
+    }
+
+    return result.exitCode === 0;
   }
 
   /**
@@ -115,16 +114,21 @@ export class SpriteGuestChannel implements GuestChannel {
    * @returns file contents
    */
   public async read(path: string): Promise<string> {
-    return callSprites(async () =>
-      this.#sprite.filesystem().readFile(path, 'utf8'),
-    );
+    const result = await this.exec({
+      program: '/bin/cat',
+      arguments: ['--', path],
+      timeoutMs: CHECK_TIMEOUT_MS,
+    });
+    if (result.exitCode !== 0) {
+      throw guestFailure(`cat ${path}`, result);
+    }
+
+    return result.stdout;
   }
 
   /** rejects when a Sprite network policy is enforced; never changes it */
   public async assertUnrestrictedNetwork(): Promise<void> {
-    const policy = await runOperation(async () =>
-      callSprites(async () => this.#sprite.getNetworkPolicy()),
-    );
+    const policy = await this.#api.getNetworkPolicy(this.#sprite);
     if (policy.rules.length > 0) {
       throw new Error(NETWORK_POLICY_MESSAGE);
     }
@@ -132,14 +136,47 @@ export class SpriteGuestChannel implements GuestChannel {
 }
 
 /**
- * renders a neutral command as sudo arguments
+ * renders a neutral command as a sudo command line
  * @param command neutral guest command
- * @returns sudo arguments
+ * @returns program and arguments
  */
-function commandArguments(command: GuestCommand): string[] {
-  return privilegedArguments(
-    command.account,
-    command.program,
-    command.arguments,
-  );
+function commandArgv(command: GuestCommand): string[] {
+  return [
+    SUDO_PROGRAM,
+    ...privilegedArguments(command.account, command.program, command.arguments),
+  ];
+}
+
+/**
+ * keeps a command's outcome only when the API returned all of its output
+ * @param sprite Sprite that ran the command, for diagnostics
+ * @param outcome captured outcome
+ * @returns the outcome without the truncation flag
+ */
+function complete(sprite: string, outcome: ExecOutcome): GuestExecResult {
+  if (outcome.truncated) {
+    throw new ProviderFault({
+      code: 'failed',
+      message: `A command on Sprite ${sprite} wrote more output than the Sprites API returns, so its output was cut short`,
+    });
+  }
+
+  return {
+    exitCode: outcome.exitCode,
+    stdout: outcome.stdout,
+    stderr: outcome.stderr,
+  };
+}
+
+/**
+ * describes a guest check that failed
+ * @param action the check, for diagnostics
+ * @param result its outcome
+ * @returns a failed provider fault quoting the end of stderr
+ */
+function guestFailure(action: string, result: GuestExecResult): ProviderFault {
+  return new ProviderFault({
+    code: 'failed',
+    message: `${action} exited ${result.exitCode}: ${result.stderr.trim().slice(-DIAGNOSTIC_LENGTH)}`,
+  });
 }

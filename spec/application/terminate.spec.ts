@@ -2,13 +2,13 @@ import { mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   TAILSCALE_STATE_FILE,
   tailscaleCommand,
 } from '#adapters/drivers/networks/tailscale/service';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -27,14 +27,13 @@ import {
 import { dependencies, dependenciesWith } from '../mocks/dependencies';
 import { createFilesystemSprite, providerOf } from '../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
 import type { Mock } from 'vitest';
 
 import type { CommandRequest } from '#application/contracts';
 import type { Interaction } from '#application/ports/interaction';
 import type { StageEvent } from '#kernel/operation';
 
-import type { GuestExecute } from '../mocks/sprites';
+import type { FilesystemSprite, GuestExecute } from '../mocks/sprites';
 
 const environment = environmentOf(TAILSCALE_PROFILE);
 
@@ -45,9 +44,9 @@ const environment = environmentOf(TAILSCALE_PROFILE);
  * answer to every command other than a file program
  */
 async function createTerminationBoundary(root: string): Promise<{
-  sprite: Sprite;
+  sprite: FilesystemSprite;
   execute: Mock<GuestExecute>;
-  client: SpritesClient;
+  client: SpritesApi;
   request: CommandRequest;
 }> {
   const execute = vi.fn<GuestExecute>(async () => ({
@@ -57,13 +56,13 @@ async function createTerminationBoundary(root: string): Promise<{
   }));
   const sprite = Object.assign(createFilesystemSprite({ root, execute }), {
     id: 'sprite-incomplete',
-    organizationName: 'test-organization',
+    organization: 'test-organization',
     labels: [MANAGED_LABEL, SCHEMA_LABEL],
   });
-  const client = Object.assign(new SpritesClient('test-token'), {
-    getSprite: vi.fn<SpritesClient['getSprite']>(async () => sprite),
-    deleteSprite: vi.fn<SpritesClient['deleteSprite']>(async () => undefined),
-  } satisfies Partial<SpritesClient>);
+  const client = Object.assign(new SpritesApi('test-token'), {
+    getSprite: vi.fn<SpritesApi['getSprite']>(async () => sprite),
+    deleteSprite: vi.fn<SpritesApi['deleteSprite']>(async () => undefined),
+  } satisfies Partial<SpritesApi>);
   const envPath = join(root, 'selected.env');
   await writeFile(
     envPath,
@@ -83,6 +82,20 @@ async function createTerminationBoundary(root: string): Promise<{
   } satisfies CommandRequest;
 
   return { sprite, execute, client, request };
+}
+
+/**
+ * lists the guest paths a Sprite stand-in was asked about with `test -e`
+ * @param sprite Sprite stand-in from {@link createFilesystemSprite}
+ * @returns each checked guest path
+ */
+function fileChecksOn(sprite: FilesystemSprite): string[] {
+  return sprite.exec.mock.calls.flatMap(([file, args = []]) => {
+    const command = [file, ...args];
+    const at = command.indexOf('/usr/bin/test');
+
+    return at >= 0 && command[at + 1] === '-e' ? (command[at + 2] ?? []) : [];
+  });
 }
 
 /**
@@ -227,7 +240,7 @@ describe('fn:terminateWorkstation', () => {
     expect(interaction.status).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'warning' }),
     );
-    expect(sprite.filesystem().exists).not.toHaveBeenCalled();
+    expect(fileChecksOn(sprite)).toEqual([]);
     expect(client.deleteSprite).not.toHaveBeenCalled();
   });
 
@@ -263,10 +276,10 @@ describe('fn:terminateWorkstation', () => {
       const { sprite, client, request } = await createTerminationBoundary(
         directory.path,
       );
-      const listAllSprites = vi.fn<SpritesClient['listAllSprites']>(
-        async () => [sprite],
-      );
-      vi.spyOn(client, 'listAllSprites').mockImplementation(listAllSprites);
+      const listSprites = vi.fn<SpritesApi['listSprites']>(async () => [
+        sprite,
+      ]);
+      vi.spyOn(client, 'listSprites').mockImplementation(listSprites);
       const input = vi.fn(async () => sprite.name);
       const interaction: Interaction = {
         ...deletionInteraction(sprite.name),
@@ -288,7 +301,7 @@ describe('fn:terminateWorkstation', () => {
       });
 
       expect(result).toMatchObject({ ok: true });
-      expect(listAllSprites).toHaveBeenCalledOnce();
+      expect(listSprites).toHaveBeenCalledOnce();
       expect(input).toHaveBeenCalledExactlyOnceWith({
         message: `Type ${sprite.name} to delete it`,
         required: true,
@@ -322,7 +335,7 @@ describe('fn:terminateWorkstation', () => {
     expect(client.getSprite).toHaveBeenCalledExactlyOnceWith(
       'different-target',
     );
-    expect(sprite.filesystem().exists).not.toHaveBeenCalled();
+    expect(fileChecksOn(sprite)).toEqual([]);
     expect(client.deleteSprite).not.toHaveBeenCalled();
   });
 
@@ -334,10 +347,11 @@ describe('fn:terminateWorkstation', () => {
       const { sprite, execute, client, request } =
         await createTerminationBoundary(directory.path);
       if (hasManifest) {
-        await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-        await sprite
-          .filesystem()
-          .writeJSON('/opt/open-agent/environment.json', environment);
+        await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+        await sprite.files.writeJSON(
+          '/opt/open-agent/environment.json',
+          environment,
+        );
       }
 
       const result = await terminateWorkstation(dependencies, {
@@ -364,8 +378,8 @@ describe('fn:terminateWorkstation', () => {
     );
     const { sprite, execute, client, request } =
       await createTerminationBoundary(directory.path);
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeJSON('/opt/open-agent/environment.json', {
       ...environment,
       profile: DISABLED_NETWORK_PROFILE,
     });
@@ -393,7 +407,7 @@ describe('fn:terminateWorkstation', () => {
     );
     const { sprite, execute, client, request } =
       await createTerminationBoundary(directory.path);
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/opt/open-agent', { recursive: true });
     await filesystem.mkdir(dirname(TAILSCALE_STATE_FILE), { recursive: true });
     await filesystem.writeFile(TAILSCALE_STATE_FILE, 'enrolled');
@@ -430,7 +444,7 @@ describe('fn:terminateWorkstation', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       '/usr/bin/sudo',
       ['-n', '-E', '--', ...tailscaleCommand('status', '--json')],
-      expect.any(Object),
+      undefined,
     );
   });
 
@@ -446,8 +460,8 @@ describe('fn:terminateWorkstation', () => {
     );
     vi.stubGlobal('fetch', fetch);
     vi.stubEnv('TAILSCALE_API_TOKEN', 'generated-management-key');
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeJSON('/opt/open-agent/environment.json', {
       ...environment,
       networkIdentity: {
         network: 'tailscale',
@@ -494,8 +508,8 @@ describe('fn:terminateWorkstation', () => {
         async () => new Response('server unavailable', { status: 503 }),
       ),
     );
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeJSON('/opt/open-agent/environment.json', {
       ...environment,
       networkIdentity: {
         network: 'tailscale',
@@ -539,10 +553,10 @@ describe('fn:terminateWorkstation', () => {
     );
     const { sprite, execute, client, request } =
       await createTerminationBoundary(directory.path);
-    await sprite
-      .filesystem()
-      .mkdir(dirname(TAILSCALE_STATE_FILE), { recursive: true });
-    await sprite.filesystem().writeFile(TAILSCALE_STATE_FILE, 'enrolled');
+    await sprite.files.mkdir(dirname(TAILSCALE_STATE_FILE), {
+      recursive: true,
+    });
+    await sprite.files.writeFile(TAILSCALE_STATE_FILE, 'enrolled');
 
     await expect(
       terminateWorkstation(dependencies, {
@@ -555,7 +569,7 @@ describe('fn:terminateWorkstation', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       '/usr/bin/sudo',
       ['-n', '-E', '--', ...tailscaleCommand('status', '--json')],
-      expect.any(Object),
+      undefined,
     );
   });
 
@@ -566,7 +580,7 @@ describe('fn:terminateWorkstation', () => {
     const { sprite, client, request } = await createTerminationBoundary(
       directory.path,
     );
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/opt/open-agent', { recursive: true });
     await filesystem.mkdir(dirname(TAILSCALE_STATE_FILE), { recursive: true });
     await filesystem.writeFile(TAILSCALE_STATE_FILE, 'enrolled');
@@ -599,7 +613,7 @@ describe('fn:terminateWorkstation', () => {
     const { sprite, client, request } = await createTerminationBoundary(
       directory.path,
     );
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/opt/open-agent', { recursive: true });
     await filesystem.writeJSON('/opt/open-agent/environment.json', {
       ...environment,
@@ -634,8 +648,8 @@ describe('fn:terminateWorkstation', () => {
     const { sprite, client, request } = await createTerminationBoundary(
       directory.path,
     );
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeJSON('/opt/open-agent/environment.json', {
       ...environment,
       networkIdentity: {
         network: 'tailscale',
@@ -677,8 +691,8 @@ describe('fn:terminateWorkstation', () => {
       const { sprite, client, request } = await createTerminationBoundary(
         directory.path,
       );
-      await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-      await sprite.filesystem().writeJSON('/opt/open-agent/environment.json', {
+      await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+      await sprite.files.writeJSON('/opt/open-agent/environment.json', {
         ...environment,
         ...(networkIdentity && { networkIdentity }),
       });
@@ -717,10 +731,10 @@ describe('fn:terminateWorkstation', () => {
     );
     const { sprite, execute, client, request } =
       await createTerminationBoundary(directory.path);
-    await sprite
-      .filesystem()
-      .mkdir(dirname(TAILSCALE_STATE_FILE), { recursive: true });
-    await sprite.filesystem().writeFile(TAILSCALE_STATE_FILE, 'enrolled');
+    await sprite.files.mkdir(dirname(TAILSCALE_STATE_FILE), {
+      recursive: true,
+    });
+    await sprite.files.writeFile(TAILSCALE_STATE_FILE, 'enrolled');
     execute.mockResolvedValueOnce({
       stdout: '{private-body',
       stderr: '',
@@ -748,10 +762,10 @@ describe('fn:terminateWorkstation', () => {
     );
     const { sprite, execute, client, request } =
       await createTerminationBoundary(directory.path);
-    await sprite
-      .filesystem()
-      .mkdir(dirname(TAILSCALE_STATE_FILE), { recursive: true });
-    await sprite.filesystem().writeFile(TAILSCALE_STATE_FILE, 'enrolled');
+    await sprite.files.mkdir(dirname(TAILSCALE_STATE_FILE), {
+      recursive: true,
+    });
+    await sprite.files.writeFile(TAILSCALE_STATE_FILE, 'enrolled');
     const cancelled = new InteractionExit('cancel');
     execute.mockRejectedValueOnce(cancelled);
 

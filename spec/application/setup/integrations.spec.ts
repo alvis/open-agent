@@ -2,10 +2,10 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ServiceLogStream } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { tailscaleLauncher } from '#adapters/drivers/networks/tailscale/service';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { ENVIRONMENT_PATH } from '#adapters/guest/platform/layout';
 import {
   persistSetupProfile,
@@ -23,35 +23,35 @@ import { dependencies } from '../../mocks/dependencies';
 import {
   createFilesystemSprite,
   guestOf,
-  serveServiceRegistry,
+  holdServices,
+  servicesActedOn,
 } from '../../mocks/sprites';
 
-import type { ServiceWithState, Sprite } from '@fly/sprites';
-
+import type { SpriteServiceStatus } from '#adapters/drivers/providers/sprite/service-wire';
 import type { WorkstationProfile } from '#domain/profile';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 const LAUNCHER_PATH = tailscaleLauncher.asset.installAs;
 
 const tailscaled = {
-  name: 'tailscaled',
-  cmd: '/usr/bin/sudo',
-  args: [],
+  process: { argv: ['/usr/bin/sudo'] },
   needs: [],
-  state: { name: 'tailscaled', status: 'stopped' },
-} satisfies ServiceWithState;
+  runtime: { running: false },
+} satisfies SpriteServiceStatus;
 
 /**
  * stands up a set-up workstation whose guest holds the Tailscale launcher
  * @param root directory standing for the guest filesystem
  * @param recorded selection the environment records
- * @param services services the provider reports as registered
- * @returns the sprite, with service mutations answered by the mock
+ * @param services services the provider reports as registered, by name
+ * @returns the sprite, holding those services
  */
 async function workstation(
   root: string,
   recorded: WorkstationProfile,
-  services: ServiceWithState[],
-): Promise<Sprite> {
+  services: Readonly<Record<string, SpriteServiceStatus>>,
+): Promise<FilesystemSprite> {
   const sprite = createFilesystemSprite({
     root,
     execute: async (_file, args = []) => ({
@@ -60,23 +60,16 @@ async function workstation(
       exitCode: 0,
     }),
   });
-  const filesystem = sprite.filesystem();
+  const filesystem = sprite.files;
   await filesystem.writeFile(LAUNCHER_PATH, '# staged launcher\n');
   await filesystem.writeFile(
     ENVIRONMENT_PATH,
     JSON.stringify(environmentOf(recorded)),
   );
-  vi.spyOn(sprite, 'listServices').mockResolvedValue(services);
-  serveServiceRegistry(sprite);
-  vi.spyOn(sprite, 'stopService').mockImplementation(
-    async () =>
-      new ServiceLogStream(new Response('{"type":"complete","timestamp":0}\n')),
-  );
-  vi.spyOn(sprite, 'deleteService').mockResolvedValue(undefined);
-  vi.spyOn(sprite, 'createService').mockImplementation(
-    async () =>
-      new ServiceLogStream(new Response('{"type":"complete","timestamp":0}\n')),
-  );
+  const held = holdServices(sprite);
+  for (const [name, service] of Object.entries(services)) {
+    held.set(name, structuredClone(service));
+  }
 
   return sprite;
 }
@@ -86,10 +79,13 @@ async function workstation(
  * @param sprite workstation under test
  * @returns how many times the guest ran the Tailscale launcher
  */
-function launcherRuns(sprite: Sprite): number {
+function launcherRuns(sprite: FilesystemSprite): number {
   return vi
-    .mocked(sprite.execFile)
-    .mock.calls.filter(([, args]) => args?.includes(LAUNCHER_PATH)).length;
+    .mocked(sprite.exec)
+    .mock.calls.filter(
+      ([, args = []]) =>
+        args.includes(LAUNCHER_PATH) && !args.includes('/usr/bin/test'),
+    ).length;
 }
 
 describe('fn:persistSetupProfile network section', () => {
@@ -100,7 +96,7 @@ describe('fn:persistSetupProfile network section', () => {
     const sprite = await workstation(
       directory.path,
       DISABLED_NETWORK_PROFILE,
-      [],
+      {},
     );
 
     await persistSetupProfile(dependencies, {
@@ -114,18 +110,18 @@ describe('fn:persistSetupProfile network section', () => {
     });
 
     expect(launcherRuns(sprite)).toBe(0);
-    expect(sprite.stopService).not.toHaveBeenCalled();
-    expect(sprite.deleteService).not.toHaveBeenCalled();
-    expect(sprite.createService).not.toHaveBeenCalled();
+    expect(servicesActedOn(sprite, 'stop')).toEqual([]);
+    expect(servicesActedOn(sprite, 'delete')).toEqual([]);
+    expect(SpritesApi.prototype.putService).not.toHaveBeenCalled();
   });
 
   it('should release the recorded network when the selection replaces it', async () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-network-recorded-'),
     );
-    const sprite = await workstation(directory.path, TAILSCALE_PROFILE, [
+    const sprite = await workstation(directory.path, TAILSCALE_PROFILE, {
       tailscaled,
-    ]);
+    });
 
     await persistSetupProfile(dependencies, {
       guest: guestOf(sprite),
@@ -137,7 +133,7 @@ describe('fn:persistSetupProfile network section', () => {
       },
     });
 
-    expect(sprite.deleteService).toHaveBeenCalledWith('tailscaled');
+    expect(servicesActedOn(sprite, 'delete')).toEqual(['tailscaled']);
     expect(launcherRuns(sprite)).toBe(1);
   });
 
@@ -145,9 +141,9 @@ describe('fn:persistSetupProfile network section', () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-network-stray-'),
     );
-    const sprite = await workstation(directory.path, DISABLED_NETWORK_PROFILE, [
+    const sprite = await workstation(directory.path, DISABLED_NETWORK_PROFILE, {
       tailscaled,
-    ]);
+    });
 
     await persistSetupProfile(dependencies, {
       guest: guestOf(sprite),
@@ -159,7 +155,7 @@ describe('fn:persistSetupProfile network section', () => {
       },
     });
 
-    expect(sprite.deleteService).toHaveBeenCalledWith('tailscaled');
+    expect(servicesActedOn(sprite, 'delete')).toEqual(['tailscaled']);
     expect(launcherRuns(sprite)).toBe(1);
   });
 
@@ -167,9 +163,9 @@ describe('fn:persistSetupProfile network section', () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-network-kept-'),
     );
-    const sprite = await workstation(directory.path, TAILSCALE_PROFILE, [
+    const sprite = await workstation(directory.path, TAILSCALE_PROFILE, {
       tailscaled,
-    ]);
+    });
 
     await persistSetupProfile(dependencies, {
       guest: guestOf(sprite),
@@ -181,7 +177,7 @@ describe('fn:persistSetupProfile network section', () => {
       },
     });
 
-    expect(sprite.deleteService).not.toHaveBeenCalled();
+    expect(servicesActedOn(sprite, 'delete')).toEqual([]);
     expect(launcherRuns(sprite)).toBe(0);
   });
 });

@@ -1,64 +1,68 @@
-import { Sprite, SpriteCommand, SpritesClient } from '@fly/sprites';
+import { PassThrough } from 'node:stream';
+
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   runSessionCommand,
   sessionGuest,
 } from '#adapters/guest/platform/session/channel';
 
 import { standInSession } from '../../../../mocks/session';
-import { guestOf } from '../../../../mocks/sprites';
+import { guestOf, spriteNamed } from '../../../../mocks/sprites';
 
-const sprite = new Sprite('session', new SpritesClient('offline-test'));
-const process = new SpriteCommand(sprite, '/bin/stream', []);
-Object.assign(sprite, {
-  execFile: vi.fn<Sprite['execFile']>(async (_program, _args, options) => ({
-    exitCode: 0,
-    stdout: String(options?.env?.MODE),
-    stderr: '',
-  })),
-  execFileHTTP: vi.fn<Sprite['execFileHTTP']>(
-    async (_program, _args, options) => ({
+import type { SpriteExecSession } from '#adapters/drivers/providers/sprite/exec';
+import type { SessionGuest } from '#adapters/guest/platform/session/channel';
+
+const process = { stdout: new PassThrough() } as SpriteExecSession;
+
+/**
+ * opens a session channel over a fresh Sprite stand-in that reports the
+ * environment and any input of each command
+ * @returns a channel whose commands run over a stand-in setup session
+ */
+function sessionChannel(): SessionGuest {
+  const provider = guestOf(
+    spriteNamed('session', async (_program, _args, options) => ({
       exitCode: 0,
-      stdout: `${options?.env?.MODE}:${String(options?.input)}`,
+      stdout:
+        options?.input === undefined
+          ? String(options?.env?.MODE)
+          : `${options.env?.MODE}:${String(options.input)}`,
       stderr: '',
-    }),
-  ),
-  spawn: vi.fn<Sprite['spawn']>(() => process),
-  getNetworkPolicy: vi.fn<Sprite['getNetworkPolicy']>(async () => ({
-    rules: [],
-  })),
-} satisfies Partial<Sprite>);
-const provider = guestOf(sprite);
-const channel = sessionGuest(
-  standInSession(provider),
-  provider,
-  provider.services,
-);
+    })),
+  );
+
+  return sessionGuest(standInSession(provider), provider, provider.services);
+}
 
 describe('fn:sessionGuest', () => {
   it('should keep streaming and network policy checks on the provider channel', async () => {
+    const channel = sessionChannel();
+    const spawn = vi
+      .spyOn(SpritesApi.prototype, 'spawn')
+      .mockReturnValue(process);
     const spawned = channel.spawn({
       program: '/bin/stream',
       arguments: [],
       environment: { MODE: 'stream' },
     });
 
-    vi.mocked(sprite.getNetworkPolicy).mockResolvedValueOnce({
+    vi.spyOn(SpritesApi.prototype, 'getNetworkPolicy').mockResolvedValueOnce({
       rules: [{ domain: '*', action: 'deny' }],
     });
     await expect(channel.assertUnrestrictedNetwork()).rejects.toThrow(
       /network policy/iu,
     );
     expect(spawned.stdout).toBe(process.stdout);
-    expect(sprite.spawn).toHaveBeenCalledWith(
-      '/usr/bin/sudo',
-      ['-n', '-E', '--', '/bin/stream'],
-      { tty: false, env: { MODE: 'stream' } },
-    );
+    expect(spawn).toHaveBeenCalledWith('session', {
+      argv: ['/usr/bin/sudo', '-n', '-E', '--', '/bin/stream'],
+      env: { MODE: 'stream' },
+    });
   });
 
   it('should preserve the environment for commands with regular and session-only input', async () => {
+    const channel = sessionChannel();
     const regular = await channel.exec({
       program: '/bin/env',
       arguments: [],

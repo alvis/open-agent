@@ -208,10 +208,11 @@ describe('fn:applyClaudePlugins', () => {
     ];
     const execute = createNativeCommandExecutor(responses);
     const sprite = createFilesystemSprite({ root: directory.path, execute });
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite
-      .filesystem()
-      .writeJSON(CLAUDE_PLUGIN_STATE, scenario.previousSelection ?? []);
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeJSON(
+      CLAUDE_PLUGIN_STATE,
+      scenario.previousSelection ?? [],
+    );
 
     await applyClaudePlugins(guestOf(sprite), scenario.actions);
 
@@ -267,7 +268,7 @@ describe('fn:applyClaudePlugins', () => {
       },
     ]);
     const sprite = createFilesystemSprite({ root: directory.path, execute });
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
 
     await applyClaudePlugins(guestOf(sprite), {
       marketplaces: ['owner/new'],
@@ -309,10 +310,8 @@ describe('fn:applyClaudePlugins', () => {
         },
       ]);
       const sprite = createFilesystemSprite({ root: directory.path, execute });
-      await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-      await sprite
-        .filesystem()
-        .writeJSON(CLAUDE_PLUGIN_STATE, ['previous@market']);
+      await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+      await sprite.files.writeJSON(CLAUDE_PLUGIN_STATE, ['previous@market']);
 
       await expect(
         applyClaudePlugins(guestOf(sprite), {
