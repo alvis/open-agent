@@ -512,6 +512,17 @@ oa_mask_service() {
   fi
 }
 
+# tells whether each vendor unit is masked and recorded, so neither systemd
+# nor a postinst starts it; a package an earlier step installed may have
+# started its unit under a systemd init before any mask was in place
+# arguments: service units, such as cron.service
+oa_service_masked() {
+  for oa_mask_unit; do
+    test "$(readlink "/etc/systemd/system/$oa_mask_unit")" = /dev/null || return 1
+    grep -qxF -- "${oa_mask_unit%.service}" "$OA_MASKED_SERVICES" 2>/dev/null || return 1
+  done
+}
+
 # prints the policy-rc.d that refuses the masked services and allows the
 # rest, and refuses every one while the updater holds them, which it tells
 # through OA_POLICY_HOLD in the environment apt passes on
