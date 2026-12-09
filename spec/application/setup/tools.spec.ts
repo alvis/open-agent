@@ -2,9 +2,9 @@ import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -22,7 +22,6 @@ import {
 } from '#application/setup/integrations';
 import { setupTools } from '#application/setup/tools';
 import { summarizeProfile } from '#domain/recorded';
-
 import { OperationContext, withOperation } from '#kernel/operation';
 import { OPEN_AGENT_VERSION } from '#kernel/version';
 
@@ -39,14 +38,14 @@ import {
   writtenPaths,
 } from '../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
+import type { MockInstance } from 'vitest';
 
 import type { SetupContext } from '#application/setup/context';
 import type { GuestEnvironment } from '#domain/observations/environment';
 import type { WorkstationProfile } from '#domain/profile';
 import type { StageEvent } from '#kernel/operation';
 
-import type { GuestExecute } from '../../mocks/sprites';
+import type { FilesystemSprite, GuestExecute } from '../../mocks/sprites';
 
 // setup's root session is a framed guest shell only the live specs open
 vi.mock(
@@ -88,7 +87,7 @@ function withDueDays(days: number): WorkstationProfile {
  * @returns the tools section context, non-interactive and without an update
  */
 function toolsContext(
-  sprite: Sprite,
+  sprite: FilesystemSprite,
   run: { persists: boolean },
 ): SetupContext {
   return {
@@ -112,13 +111,11 @@ function toolsContext(
  * records the environment of a set-up workstation
  * @param sprite sprite of the workstation
  */
-async function writeEnvironment(sprite: Sprite): Promise<void> {
-  await sprite
-    .filesystem()
-    .writeFile(
-      ENVIRONMENT_PATH,
-      JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
-    );
+async function writeEnvironment(sprite: FilesystemSprite): Promise<void> {
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
+  );
 }
 
 /**
@@ -127,24 +124,22 @@ async function writeEnvironment(sprite: Sprite): Promise<void> {
  * @returns the sprite, its client and the spy on provider metadata updates
  */
 async function toolsWorkstation(root: string): Promise<{
-  sprite: Sprite;
-  client: SpritesClient;
-  metadata: ReturnType<typeof vi.spyOn>;
+  sprite: FilesystemSprite;
+  client: SpritesApi;
+  metadata: MockInstance<SpritesApi['updateLabels']>;
 }> {
   const sprite = Object.assign(createFilesystemSprite({ root }), {
     id: 'sprite-tools',
-    organizationName: 'test',
+    organization: 'test',
     labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
       setup: 'ready',
       profile: summarizeProfile(DISABLED_NETWORK_PROFILE),
       version: OPEN_AGENT_VERSION,
     }),
   });
-  const client = new SpritesClient('test-token');
+  const client = new SpritesApi('test-token');
   vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
-  const metadata = vi
-    .spyOn(sprite, 'update')
-    .mockImplementation(async (options) => Object.assign(sprite, options));
+  const metadata = vi.mocked(SpritesApi.prototype.updateLabels);
   await writeEnvironment(sprite);
 
   return { sprite, client, metadata };
@@ -354,8 +349,8 @@ describe('fn:persistSetupProfile tools section', () => {
       join(tmpdir(), 'open-agent-tools-persist-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const listServices = vi.spyOn(sprite, 'listServices');
-    const createService = vi.spyOn(sprite, 'createService');
+    const listServices = vi.spyOn(sprite.api, 'listServices');
+    const putService = vi.spyOn(sprite.api, 'putService');
     await writeEnvironment(sprite);
     const mutation = { started: false };
 
@@ -371,10 +366,7 @@ describe('fn:persistSetupProfile tools section', () => {
 
     expect({
       stored: await readDueDays(directory.path),
-      services: [
-        listServices.mock.calls.length,
-        createService.mock.calls.length,
-      ],
+      services: [listServices.mock.calls.length, putService.mock.calls.length],
       mutated: mutation.started,
     }).toEqual({ stored: 3, services: [0, 0], mutated: true });
   });

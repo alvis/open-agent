@@ -107,6 +107,18 @@ describe('cl:GuestLineProcess', () => {
     await reader.close();
   });
 
+  it('should close after a process that failed without an exit, having killed it', async () => {
+    const process = new MemoryProcess(false);
+    process.kill.mockImplementation(() => undefined);
+    const reader = openReader(process);
+
+    process.emit('error', new Error('connection lost'));
+
+    await expect(reader.next()).rejects.toThrow('failed to run');
+    await expect(reader.close()).resolves.toBeUndefined();
+    expect(process.kill).toHaveBeenCalledOnce();
+  });
+
   it('should kill a process that does not exit after input closes', async () => {
     const process = new MemoryProcess(false);
     const reader = openReader(process);

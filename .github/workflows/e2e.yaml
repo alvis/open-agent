@@ -24,7 +24,7 @@ on:
         description: Fly organization token for the Fly Machine spec
         required: true
       TEST_SPRITES_API_KEY:
-        description: Fly Sprites organization token for the Sprite machine spec
+        description: Sprites organization key (fm2_...) for the Sprite machine spec
         required: true
       TEST_TAILSCALE_API_TOKEN:
         description: Tailscale management API key

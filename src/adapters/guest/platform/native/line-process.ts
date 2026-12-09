@@ -32,8 +32,8 @@ export class GuestLineProcess {
     | { resolve: (frame: unknown) => void; reject: (error: Error) => void }
     | undefined;
   #failure: Error | undefined;
-  #exited = false;
-  readonly #exit: Promise<void>;
+  #ended = false;
+  readonly #end: Promise<void>;
   readonly #timer: NodeJS.Timeout;
 
   /**
@@ -59,14 +59,19 @@ export class GuestLineProcess {
       account: 'agent',
       environment: { HOME, ...environment },
     });
-    this.#exit = new Promise((resolve) => {
+    this.#end = new Promise((resolve) => {
       this.#process.on('exit', () => {
-        this.#exited = true;
+        this.#ended = true;
         this.#fail('The program closed before it answered');
         resolve();
       });
+      // a process that fails, as by a lost connection, may never report an exit
+      this.#process.on('error', () => {
+        this.#fail('The program failed to run');
+        this.#ended = true;
+        resolve();
+      });
     });
-    this.#process.on('error', () => this.#fail('The program failed to run'));
     this.#process.stdin.on('error', () =>
       this.#fail('The program stopped reading its input'),
     );
@@ -118,16 +123,16 @@ export class GuestLineProcess {
     });
   }
 
-  /** closes the program's input and waits for it to exit, killing it when it lingers */
+  /** closes the program's input and waits for it to end, killing it when it lingers */
   public async close(): Promise<void> {
     clearTimeout(this.#timer);
     this.#process.stdin.end();
-    if (this.#exited) {
+    if (this.#ended) {
       return;
     }
     const kill = setTimeout(() => this.#process.kill(), SHUTDOWN_MS);
     try {
-      await this.#exit;
+      await this.#end;
     } finally {
       clearTimeout(kill);
     }
@@ -166,7 +171,7 @@ export class GuestLineProcess {
     this.#failure = new Error(message);
     this.#waiting?.reject(this.#failure);
     this.#waiting = undefined;
-    if (!this.#exited) {
+    if (!this.#ended) {
       this.#process.kill();
     }
   }

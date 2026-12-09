@@ -4,7 +4,7 @@
 
 One idle governor in the guest decides how long a workstation stays awake, from harness heartbeats, turn holds and managed-operation holds. A Claude Code or Codex turn that ends while one of its background commands is still running keeps its hold until a later turn ends with none left. Each provider supplies only a small awake adapter that applies the governor's decision.
 
-- Status: `Accepted`
+- Status: `Accepted`, partly superseded by [ADR-22](adr-22-sprites-2.md) for its Sprites 1 parts: a Sprite's adapter holds the keep-awake lease through `sprite-env` instead of a Sprite task
 - Date: `2026-11-13`
 
 ## 🎯 Motivation

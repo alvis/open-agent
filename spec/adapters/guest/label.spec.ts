@@ -14,12 +14,10 @@ describe('fn:writeWorkstationLabel', () => {
       join(tmpdir(), 'open-agent-label-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite
-      .filesystem()
-      .writeFile(
-        '/etc/machine-info',
-        ['ROLE=worker', 'PRETTY_HOSTNAME=old', '', ''].join('\n'),
-      );
+    await sprite.files.writeFile(
+      '/etc/machine-info',
+      ['ROLE=worker', 'PRETTY_HOSTNAME=old', '', ''].join('\n'),
+    );
 
     await writeWorkstationLabel(guestOf(sprite), 'new');
 

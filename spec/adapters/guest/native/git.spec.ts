@@ -27,13 +27,31 @@ import { standInSession } from '../../../mocks/session';
 import {
   createFilesystemSprite,
   createNativeCommandExecutor,
+  executeNativeConfiguration,
   guestOf,
   sessionGuestOf,
 } from '../../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
+import type { GuestExecute } from '../../../mocks/sprites';
 
 const success = { stdout: '', stderr: '', exitCode: 0 };
+
+/**
+ * answers a command that carries stdin, which only the native login does,
+ * with the login stand-in and every other command with the given executor
+ * @param login answers the native login
+ * @param execute answers every other command
+ * @returns the guest executor
+ */
+function loginThrough(
+  login: GuestExecute,
+  execute: GuestExecute = executeNativeConfiguration,
+): GuestExecute {
+  return async (file, args, options) =>
+    options?.input === undefined
+      ? execute(file, args, options)
+      : login(file, args, options);
+}
 const protectedGh = HOMEBREW_GH;
 
 function protectedGithubArgs(user: string, args: string[]): string[] {
@@ -137,13 +155,10 @@ describe('fn:configureGithub', () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-github-empty-error-'),
     );
-    const sprite = createFilesystemSprite({ root: directory.path });
-    Object.assign(sprite, {
-      execFileHTTP: vi.fn<Sprite['execFileHTTP']>(async () => ({
-        ...success,
-        exitCode: 1,
-      })),
-    } satisfies Partial<Sprite>);
+    const sprite = createFilesystemSprite({
+      root: directory.path,
+      execute: loginThrough(async () => ({ ...success, exitCode: 1 })),
+    });
 
     await expect(
       configureGithub(
@@ -164,25 +179,25 @@ describe('fn:configureGithub', () => {
     const configDirectory = join(directory.path, '/home/agent/.config');
     await mkdir(configDirectory, { recursive: true, mode: 0o755 });
     await writeFile(join(configDirectory, 'unrelated'), 'preserved');
+    const native = createNativeCommandExecutor(
+      ['github.enterprise.test', 'github.com'].flatMap((host) =>
+        ['agent', 'sprite'].flatMap(() => [
+          {
+            argv: [protectedGh, 'auth', 'setup-git', '--hostname', host],
+            result: success,
+          },
+          {
+            argv: [protectedGh, 'auth', 'status', '--hostname', host],
+            result: success,
+          },
+        ]),
+      ),
+    );
+    const login = vi.fn<GuestExecute>(async () => success);
     const sprite = createFilesystemSprite({
       root: directory.path,
-      execute: createNativeCommandExecutor(
-        ['github.enterprise.test', 'github.com'].flatMap((host) =>
-          ['agent', 'sprite'].flatMap(() => [
-            {
-              argv: [protectedGh, 'auth', 'setup-git', '--hostname', host],
-              result: success,
-            },
-            {
-              argv: [protectedGh, 'auth', 'status', '--hostname', host],
-              result: success,
-            },
-          ]),
-        ),
-      ),
+      execute: loginThrough(login, native),
     });
-    const login = vi.fn<Sprite['execFileHTTP']>(async () => success);
-    Object.assign(sprite, { execFileHTTP: login });
 
     await configureGithub(
       sessionGuestOf(sprite),
@@ -227,9 +242,8 @@ describe('fn:configureGithub', () => {
       ),
     );
     expect(
-      vi
-        .mocked(sprite.execFile)
-        .mock.calls.filter(([, args]) => args?.includes(protectedGh) === true)
+      native.mock.calls
+        .filter(([, args]) => args?.includes(protectedGh) === true)
         .map(([file, args]) => ({ file, args })),
     ).toEqual(
       ['github.enterprise.test', 'github.com'].flatMap((host) =>
@@ -271,9 +285,9 @@ describe('fn:configureGithub', () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-github-error-'),
     );
-    const sprite = createFilesystemSprite({ root: directory.path });
-    Object.assign(sprite, {
-      execFileHTTP: vi.fn<Sprite['execFileHTTP']>(async () => ({
+    const sprite = createFilesystemSprite({
+      root: directory.path,
+      execute: loginThrough(async () => ({
         ...success,
         exitCode: 1,
         stderr:
@@ -303,19 +317,25 @@ describe('fn:configureGithub', () => {
     );
     const sprite = createFilesystemSprite({
       root: directory.path,
-      execute: createNativeCommandExecutor([
-        {
-          argv: [protectedGh, 'auth', 'setup-git', '--hostname', 'github.com'],
-          result: success,
-        },
-        {
-          argv: [protectedGh, 'auth', 'status', '--hostname', 'github.com'],
-          result: { ...success, exitCode: 1, stderr: 'Token is invalid' },
-        },
-      ]),
-    });
-    Object.assign(sprite, {
-      execFileHTTP: vi.fn<Sprite['execFileHTTP']>(async () => success),
+      execute: loginThrough(
+        async () => success,
+        createNativeCommandExecutor([
+          {
+            argv: [
+              protectedGh,
+              'auth',
+              'setup-git',
+              '--hostname',
+              'github.com',
+            ],
+            result: success,
+          },
+          {
+            argv: [protectedGh, 'auth', 'status', '--hostname', 'github.com'],
+            result: { ...success, exitCode: 1, stderr: 'Token is invalid' },
+          },
+        ]),
+      ),
     });
 
     await expect(
@@ -386,12 +406,14 @@ describe('fn:configureRuntimeEnv', () => {
       join(tmpdir(), 'open-agent-runtime-env-twice-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite
-      .filesystem()
-      .writeFile('/home/agent/.profile', 'export EXISTING=kept');
-    await sprite
-      .filesystem()
-      .writeFile('/home/agent/.bashrc', 'export BASH_SETTING=kept\n');
+    await sprite.files.writeFile(
+      '/home/agent/.profile',
+      'export EXISTING=kept',
+    );
+    await sprite.files.writeFile(
+      '/home/agent/.bashrc',
+      'export BASH_SETTING=kept\n',
+    );
     const options = {
       environment: { USER_TAG: 'preserved' },
       shellAccounts: [],

@@ -94,9 +94,9 @@ describe('fn:supportsHostGrowth', () => {
     },
   );
 
-  it('should let the host grow a Fly Machine volume but not a Sprite disk', () => {
+  it('should let the host grow both a Fly Machine volume and a Sprite disk', () => {
     expect(supportsHostGrowth(flyStorage)).toBe(true);
-    expect(supportsHostGrowth(spriteStorage)).toBe(false);
+    expect(supportsHostGrowth(spriteStorage)).toBe(true);
   });
 });
 
@@ -364,10 +364,17 @@ describe('fn:hostGrowthRefusal', () => {
     },
   );
 
+  it.each([{ requestedGb: 100 }, { requestedGb: 1024 }])(
+    'should let the host grow a Sprite disk to $requestedGb GB',
+    ({ requestedGb }) => {
+      expect(hostGrowthRefusal(spriteStorage, requestedGb)).toBeUndefined();
+    },
+  );
+
   it.each([
     {
       problem: 'a provider without host growth',
-      storage: spriteStorage,
+      storage: fixed,
       requestedGb: 100,
       expected: expect.stringContaining('cannot grow its storage on request'),
     },
@@ -376,6 +383,12 @@ describe('fn:hostGrowthRefusal', () => {
       storage: flyStorage,
       requestedGb: 501,
       expected: expect.stringContaining('at most 500 GB'),
+    },
+    {
+      problem: 'a Sprite disk above its maximum',
+      storage: spriteStorage,
+      requestedGb: 1025,
+      expected: expect.stringContaining('at most 1024 GB'),
     },
     {
       problem: 'a size below 1 GB',
@@ -462,12 +475,12 @@ describe('fn:storageViolations', () => {
     ).toEqual([]);
   });
 
-  it('should report every storage request a Sprite’s fixed disk refuses', () => {
+  it('should report every storage request a Sprite’s disk refuses', () => {
     expect(
       storageViolations({
         declarations: registry,
         provider: 'sprite',
-        options: { ...options, minStorageGb: 200, autoExtend: true },
+        options: { ...options, minStorageGb: 2000, autoExtend: true },
         requests: {
           isStorageLimitRequested: true,
           storagePolicyFlags: ['storageLimitGb', 'autoExtendThresholdPercent'],
@@ -477,7 +490,7 @@ describe('fn:storageViolations', () => {
       {
         code: 'undeclared-capability',
         message: expect.stringMatching(
-          /--storage \(OPEN_AGENT_STORAGE\).*200 GB.*at most 100 GB/,
+          /--storage \(OPEN_AGENT_STORAGE\).*2000 GB.*at most 1024 GB/,
         ),
         fields: ['provider', 'minStorageGb'],
       },

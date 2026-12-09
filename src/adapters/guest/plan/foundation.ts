@@ -160,6 +160,7 @@ function guestAssets(
     STORAGE_WATCHER_ASSET,
     ...(provider.awakeAsset ? [provider.awakeAsset] : []),
     ...(provider.storageAsset ? [provider.storageAsset] : []),
+    ...(provider.exposureAsset ? [provider.exposureAsset] : []),
     UPDATE_GATE_ASSET,
     UPDATER_ASSET,
     registry.agents[profile.agent].launcher,

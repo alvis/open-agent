@@ -32,7 +32,7 @@ describe('fn:recordHub', () => {
           routeOf('https://proxy.example', `key${control}`),
         ),
       ).rejects.toThrow(/control character/);
-      expect(await sprite.filesystem().exists(RECORD)).toBe(false);
+      expect(await sprite.files.exists(RECORD)).toBe(false);
     },
   );
 
@@ -69,7 +69,7 @@ describe('fn:recordHub', () => {
         routeOf('https://proxy.example', 'hub-session-key'),
       ),
     ).rejects.toThrow(/needs a setup session/);
-    expect(sprite.execFileHTTP).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
   });
 
   it('should forget the record when no gateway is routed', async () => {
@@ -84,7 +84,7 @@ describe('fn:recordHub', () => {
 
     await recordHub(guestOf(sprite), undefined);
 
-    expect(await sprite.filesystem().exists(RECORD)).toBe(false);
+    expect(await sprite.files.exists(RECORD)).toBe(false);
   });
 });
 
@@ -115,7 +115,7 @@ describe('fn:inspectHub', () => {
         'oa-hub',
         RECORD,
       ],
-      expect.anything(),
+      undefined,
     );
   });
 

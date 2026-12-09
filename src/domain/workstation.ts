@@ -18,6 +18,8 @@ export interface WorkstationRecord {
   state: string;
   /** machine size the workstation runs on, when the provider reports it */
   machine?: MachineOffer;
+  /** storage size, in whole GB, when the provider reports it */
+  storageGb?: number;
   /** canonical ACP agent URL when the provider assigned one */
   url?: string;
   /** ownership, schema, setup state and profile summary read without waking */

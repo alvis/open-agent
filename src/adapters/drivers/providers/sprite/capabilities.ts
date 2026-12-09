@@ -1,24 +1,37 @@
 import type { ProviderCapabilities } from '#domain/declarations';
 
+/** a Sprites disk starts at this size unless the profile asks for more */
+export const SPRITE_DEFAULT_DISK_GB = 100;
+
+/**
+ * the private link network a Sprite reaches its host over: each Sprite has a
+ * /30 in it on eth0 whose gateway serves the root disk over NBD and carries
+ * exec, so routing it into a tunnel freezes the Sprite
+ */
+// eslint-disable-next-line sonarjs/no-hardcoded-ip -- a routing fact of the platform, not an endpoint to connect to
+const LINK_V4_NETWORK = '172.16.0.0/12';
+
 /** the capability axes of a Fly Sprite */
 export const SPRITE_CAPABILITIES: ProviderCapabilities = {
   guestChannel: 'provider-exec',
-  // exit nodes were verified live on a Sprite without any exception
-  transportNetworks: [],
+  transportNetworks: [LINK_V4_NETWORK],
   keepAwakeMode: 'native-deadline',
   idleForms: ['provider-managed'],
   wakeMode: 'url-traffic',
   supportsCliWakeSleep: false,
-  // the Sprite API keeps a task at most an hour
+  // `sprite-env keep-awake` holds a lease of at most an hour
   maxAwakeDeadlineMinutes: 60,
-  // a Sprite's own disk is a fixed 100 GB that nothing can grow
+  // the disk survives suspend and stop and grows on request up to 1 TiB, but
+  // only at a cold start, so growing it restarts the Sprite; nothing grows it
+  // automatically yet
   storage: {
     persistence: 'provider-disk',
-    defaultGb: 100,
-    maxGb: 100,
+    defaultGb: SPRITE_DEFAULT_DISK_GB,
+    maxGb: 1024,
     path: '/',
     growth: [],
-    hostExtend: false,
+    hostExtend: true,
+    growthRestarts: true,
   },
   exposure: 'provider-url',
   discovery: 'provider-metadata',

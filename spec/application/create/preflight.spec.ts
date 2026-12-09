@@ -2,14 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { prepareCreate } from '#application/create/preflight';
 
 import { driveInk } from '../../fixtures/ink';
 
 import { dependencies } from '../../mocks/dependencies';
+import { spriteNamed } from '../../mocks/sprites';
 
 import type { CommandOptions, CommandRequest } from '#application/contracts';
 
@@ -34,12 +35,12 @@ const request = {
 } satisfies CommandRequest;
 
 /** an organization-scoped token in the shape the Sprites API issues */
-const ORGANIZATION_TOKEN = 'saf07-org/1234/0123abcd/4567ef89';
+const ORGANIZATION_TOKEN = 'fm2_saf07-org-key';
 
 describe('fn:prepareCreate consent', () => {
   it('should report rejected provider authentication without creating a workstation', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockRejectedValueOnce(
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockRejectedValueOnce(
       new Error('Provider unavailable'),
     );
 
@@ -59,7 +60,7 @@ describe('fn:prepareCreate consent', () => {
 
   it('should report a rejected network probe as a provisioning blocker', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockResolvedValue([]);
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockResolvedValue([]);
     const preflight = vi.fn(async () => {
       throw new Error('network probe rejected');
     });
@@ -90,11 +91,10 @@ describe('fn:prepareCreate consent', () => {
 
   it('should preserve a name collision as a conflict', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    const sprite = Object.assign(
-      new Sprite('saf07-generated', new SpritesClient(ORGANIZATION_TOKEN)),
-      { id: 'existing-id' },
-    );
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+    const sprite = Object.assign(spriteNamed('saf07-generated'), {
+      id: 'existing-id',
+    });
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
       async () => [sprite],
     );
 
@@ -114,7 +114,7 @@ describe('fn:prepareCreate consent', () => {
 
   it('should return cancellation when consent is interrupted before provisioning', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
       async () => [],
     );
     const observed = await driveInk(
@@ -153,7 +153,7 @@ describe('fn:prepareCreate consent', () => {
         management ? 'network-management-key' : undefined,
       );
       vi.stubEnv('TAILSCALE_TAILNET', 'example.ts.net');
-      vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+      vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
         async () => [],
       );
       vi.stubGlobal(
@@ -199,7 +199,7 @@ describe('fn:prepareCreate consent', () => {
     vi.stubEnv('TAILSCALE_AUTH_KEY', 'supplied-enrollment-key');
     vi.stubEnv('TAILSCALE_API_TOKEN', 'network-management-key');
     vi.stubEnv('TAILSCALE_TAILNET', 'example.ts.net');
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
       async () => [],
     );
     vi.stubGlobal(
@@ -273,10 +273,8 @@ describe('fn:prepareCreate consent', () => {
 
   it('should require real Ink consent before provisioning a selected workstation', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    const list = vi.fn<SpritesClient['listAllSprites']>(async () => []);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
-      list,
-    );
+    const list = vi.fn<SpritesApi['listSprites']>(async () => []);
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(list);
     const observed = await driveInk(
       async (interaction) => prepareCreate(dependencies, request, interaction),
       [
@@ -297,10 +295,8 @@ describe('fn:prepareCreate consent', () => {
 
   it('should bypass only the selected provision consent under --yes', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    const list = vi.fn<SpritesClient['listAllSprites']>(async () => []);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
-      list,
-    );
+    const list = vi.fn<SpritesApi['listSprites']>(async () => []);
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(list);
     const observed = await driveInk(
       async (interaction) =>
         prepareCreate(
@@ -321,10 +317,8 @@ describe('fn:prepareCreate consent', () => {
 
   it('should still collects a missing workstation name under --yes', async () => {
     vi.stubEnv('SPRITES_API_KEY', ORGANIZATION_TOKEN);
-    const list = vi.fn<SpritesClient['listAllSprites']>(async () => []);
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
-      list,
-    );
+    const list = vi.fn<SpritesApi['listSprites']>(async () => []);
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(list);
     const optionsWithoutName: CommandOptions = { ...request.options };
     delete optionsWithoutName.name;
     const observed = await driveInk(
@@ -353,7 +347,7 @@ describe('fn:prepareCreate consent', () => {
 
   it('should refuse a Fly API token offline with its fix before any provider call', async () => {
     vi.stubEnv('SPRITES_API_KEY', 'FlyV1 fm2_generated-macaroon');
-    const list = vi.spyOn(SpritesClient.prototype, 'listAllSprites');
+    const list = vi.spyOn(SpritesApi.prototype, 'listSprites');
 
     const prepared = await prepareCreate(dependencies, {
       ...request,

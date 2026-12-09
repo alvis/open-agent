@@ -31,7 +31,8 @@ export const FLY_MACHINE_PREREQUISITES: ProviderPrerequisites = {
     store: 'fly-machine',
     scope: TOKEN_SCOPE,
     obtain: OBTAIN_TOKEN,
-    // a Sprites API token is refused before flyctl decodes anything
+    // an older-format Sprites token is refused before flyctl decodes anything;
+    // an fm2_ Sprites key cannot be told apart from a Fly token offline
     refused: [
       {
         pattern: /^[\w-]+\/\d+\/[\da-f]+\/[\da-f]+$/u,
