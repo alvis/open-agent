@@ -482,11 +482,23 @@ oa_sv_restart() {
   sv -w "$OA_SV_WAIT" restart "$OA_SV_DEFINITIONS/$1" >/dev/null
 }
 
+# prints when runsv last started a service, in seconds since the epoch. It
+# reads the TAI64 label, 2^62 + 10 + the Unix time, that opens the service's
+# supervise/status; the uptime `sv status` prints is whole seconds counted
+# from the moment it is read, so a start time derived from it moves by a
+# second between two reads
+# arguments: service name
+oa_sv_started() {
+  oa_started_label=$(od -An -tx1 -N8 "$OA_SV_DEFINITIONS/$1/supervise/status" 2>/dev/null |
+    tr -d ' \n')
+  test "${#oa_started_label}" -eq 16 || return 1
+  echo "$((0x$oa_started_label - 4611686018427387914))"
+}
+
 # prints the state of each of open-agent's services as one JSON line of
 # {name, status, needs, startedAt}; a service runsv does not supervise is
 # stopped
 oa_sv_states() {
-  oa_states_now=$(date +%s) || return 1
   for oa_states_name in $(oa_sv_installed); do
     oa_states_line=$(sv status "$OA_SV_DEFINITIONS/$oa_states_name" 2>/dev/null) ||
       oa_states_line=
@@ -494,20 +506,15 @@ oa_sv_states() {
     case $oa_states_line in
       run:*)
         oa_states_status=running
-        # `run: /etc/sv/name: (pid 123) 45s; run: log: ...`
-        oa_states_seconds=$(printf '%s' "$oa_states_line" |
-          sed -n 's/^run:[^)]*) \([0-9][0-9]*\)s.*/\1/p')
-        if test -n "$oa_states_seconds"; then
-          oa_states_started=$(date -u -d "@$((oa_states_now - oa_states_seconds))" \
-            +%Y-%m-%dT%H:%M:%SZ) || return 1
-        fi
+        oa_states_started=$(oa_sv_started "$oa_states_name") || oa_states_started=
         ;;
       down:*'want up'*) oa_states_status=starting ;;
       finish:*) oa_states_status=stopping ;;
       *) oa_states_status=stopped ;;
     esac
     /usr/bin/jq -c --arg status "$oa_states_status" --arg started "$oa_states_started" \
-      '{name, status: $status, needs} + (if $started == "" then {} else {startedAt: $started} end)' \
+      '{name, status: $status, needs} +
+        (if $started == "" then {} else {startedAt: ($started | tonumber | todate)} end)' \
       "$OA_SV_DEFINITIONS/$oa_states_name/$OA_SV_MARK" || return 1
   done
 }
