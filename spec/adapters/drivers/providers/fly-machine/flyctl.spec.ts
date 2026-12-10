@@ -27,7 +27,6 @@ const child = vi.hoisted(() => ({
             ? 'FlyV1 permission,discharge'
             : JSON.stringify([
                 { location: 'https://api.fly.io/v1', caveats: [] },
-                { location: 'https://api.fly.io/v1', caveats: [] },
                 { location: 'https://discharge.fly.io', caveats: [] },
               ]),
         stderr: '',
@@ -41,6 +40,40 @@ vi.mock('execa', () => {
 });
 
 describe('Fly SSH token derivation', () => {
+  it('should derive one permission scoped to the app and WireGuard, which the token-mode gateway accepts', async () => {
+    await using directory = await mkdtempDisposable(
+      join(tmpdir(), 'fly-token-test-'),
+    );
+    vi.stubEnv('XDG_CONFIG_HOME', directory.path);
+    child.run.mockClear();
+
+    const derived = await deriveSshToken('FlyV1 organization', 42);
+
+    const attenuations = child.run.mock.calls.filter(
+      ([, args]) => args[1] === 'attenuate',
+    );
+    expect(derived).toBe('FlyV1 permission,discharge');
+    expect(
+      attenuations.map(([, , options]) => JSON.parse(options?.input as string)),
+    ).toEqual([
+      [
+        {
+          type: 'IfPresent',
+          body: {
+            ifs: [
+              { type: 'Apps', body: { apps: { '42': 'rwcdC' } } },
+              {
+                type: 'FeatureSet',
+                body: { features: { builder: 'rwcdC', wg: 'rwcdC' } },
+              },
+            ],
+            else: 'r',
+          },
+        },
+      ],
+    ]);
+  });
+
   it('should reject attenuation that omits the organization discharge', async () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'fly-token-test-'),
@@ -68,21 +101,18 @@ describe('Fly SSH token derivation', () => {
     );
     vi.stubEnv('XDG_CONFIG_HOME', directory.path);
     const run = child.run.getMockImplementation()!;
-    child.run
-      .mockImplementationOnce(run)
-      .mockImplementationOnce(run)
-      .mockResolvedValueOnce({
-        exitCode: 1,
-        stdout: '',
-        stderr: 'invalid macaroon',
-      } satisfies Partial<Result> as Result);
+    child.run.mockImplementationOnce(run).mockResolvedValueOnce({
+      exitCode: 1,
+      stdout: '',
+      stderr: 'invalid macaroon',
+    } satisfies Partial<Result> as Result);
 
     await expect(
       deriveSshToken('FlyV1 organization', 42),
     ).rejects.toMatchObject({
       code: 'authentication',
       message: expect.stringContaining(
-        'did not attenuate into two Fly permissions',
+        'did not attenuate into one Fly permission',
       ),
     });
   });

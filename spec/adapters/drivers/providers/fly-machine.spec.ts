@@ -93,14 +93,15 @@ const FLYCTL_STAND_IN = [
   '    exit 2',
   '  fi',
   '  case "$payload" in',
-  String.raw`    *'"type":"Action"'*) printf 'FlyV1 read,discharge\n' ;;`,
-  String.raw`    *'"type":"Mutations"'*) printf 'FlyV1 mutate,discharge\n' ;;`,
+  // the token-mode WireGuard gateway refuses a split read and mutation pair
+  `    *'"type":"Action"'*|*'"type":"Mutations"'*) exit 2 ;;`,
+  String.raw`    *'"type":"IfPresent"'*) printf 'FlyV1 permission,discharge\n' ;;`,
   '    *) exit 2 ;;',
   '  esac',
   '  exit 0',
   'fi',
   'if [ "$1" = tokens ] && [ "$2" = debug ]; then',
-  String.raw`  printf '[{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://discharge.fly.io","caveats":[]}]\n'`,
+  String.raw`  printf '[{"location":"https://api.fly.io/v1","caveats":[]},{"location":"https://discharge.fly.io","caveats":[]}]\n'`,
   '  exit 0',
   'fi',
   'if [ "$1" = agent ]; then exit 0; fi',
@@ -972,7 +973,7 @@ describe('cl:FlyMachineProvider', () => {
         (await readFile(join(directory.path, 'attenuations'), 'utf8'))
           .trim()
           .split('\n'),
-      ).toEqual(['attenuate', 'attenuate']);
+      ).toEqual(['attenuate']);
     });
 
     it('should retry SSH token derivation after one attenuation failure', async () => {
@@ -1011,7 +1012,7 @@ describe('cl:FlyMachineProvider', () => {
         (await readFile(join(directory.path, 'attenuations'), 'utf8'))
           .trim()
           .split('\n'),
-      ).toEqual(['attenuate', 'attenuate', 'attenuate']);
+      ).toEqual(['attenuate', 'attenuate']);
     });
   });
 

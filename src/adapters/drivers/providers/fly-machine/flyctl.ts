@@ -25,12 +25,10 @@ const FLYCTL_TIMEOUT_MS = 30_000;
 /** the token prefix flyctl prints and accepts */
 const MACAROON_SCHEME = 'FlyV1 ';
 const TOKEN_SEPARATOR = ',';
-/** what an app's SSH token may do outside its own app: read only */
+/** what an app's SSH token may do outside its own app and WireGuard: read only */
 const OTHERWISE_READ = 'r';
 /** full access to the token's own app and to WireGuard, which SSH needs */
 const APP_ACCESS = 'rwcdC';
-/** the only mutations an SSH session performs: its certificate and tunnel */
-const SSH_MUTATIONS = ['issueCertificate', 'addWireGuardPeer'];
 /**
  * the only inherited variables flyctl sees: where to find programs, home and
  * temporary files, the locale, and how to reach the internet; every other
@@ -48,8 +46,6 @@ const INHERITED_VARIABLES = new Set([
 ]);
 /** the locale and XDG base directory variables, inherited too */
 const INHERITED_PREFIX = /^(?:LC|XDG)_/u;
-/** a derived SSH token: a read permission, a mutation permission and the discharge */
-const DERIVED_MACAROONS = 3;
 /** an organization token, once attenuated: one permission and its discharge */
 const ATTENUATED_MACAROONS = 2;
 
@@ -127,11 +123,10 @@ export async function decodeToken(
 }
 
 /**
- * derives, offline, a token that can only open SSH sessions to one app: it
- * keeps full access to that app and WireGuard, reads nothing else beyond the
- * organization's read-only view, and may mutate only its own SSH certificate
- * and tunnel; Fly offers no API that mints such a token from an organization
- * token, so it is attenuated locally and never stored
+ * derives, offline, a token scoped to SSH sessions on one app: it keeps full
+ * access to that app and to WireGuard and only reads the rest of the
+ * organization; Fly offers no API that mints such a token from an
+ * organization token, so it is attenuated locally and never stored
  * @param token organization token
  * @param appNumber the app's internal numeric identity
  * @returns the SSH-scoped token
@@ -153,41 +148,27 @@ export async function deriveSshToken(
       else: OTHERWISE_READ,
     },
   };
-  // one permission token may not both read and mutate, so a read-only token
-  // and a mutation-only token share the organization token's discharge
-  const reading = splitToken(
-    await attenuate(token, [scope, { type: 'Action', body: OTHERWISE_READ }]),
-  );
-  const mutating = splitToken(
-    await attenuate(token, [
-      scope,
-      { type: 'Mutations', body: { mutations: SSH_MUTATIONS } },
-    ]),
-  );
-  const [read, discharge] = reading;
-  const [mutate, sameDischarge] = mutating;
-  if (
-    reading.length !== ATTENUATED_MACAROONS ||
-    mutating.length !== ATTENUATED_MACAROONS ||
-    discharge !== sameDischarge
-  ) {
+  // a single permission: Fly's token-mode WireGuard gateway refuses a token
+  // split into a read-only and a mutation-only permission, though the API
+  // accepts one
+  const macaroons = splitToken(await attenuate(token, [scope]));
+  if (macaroons.length !== ATTENUATED_MACAROONS) {
     throw unexpectedToken(
       'is not one permission with its discharge, as an organization token is',
     );
   }
-  const derived = `${MACAROON_SCHEME}${[read, mutate, discharge].join(TOKEN_SEPARATOR)}`;
+  const derived = `${MACAROON_SCHEME}${macaroons.join(TOKEN_SEPARATOR)}`;
   rememberSecret(derived);
   const locations = macaroonLocations(
     (await decodeToken(FLYCTL, derived)) ?? '',
   );
   if (
-    locations?.length !== DERIVED_MACAROONS ||
+    locations?.length !== ATTENUATED_MACAROONS ||
     locations[0] !== PERMISSION_LOCATION ||
-    locations[1] !== PERMISSION_LOCATION ||
-    locations[2] === PERMISSION_LOCATION
+    locations[1] === PERMISSION_LOCATION
   ) {
     throw unexpectedToken(
-      'did not attenuate into two Fly permissions sharing one discharge',
+      'did not attenuate into one Fly permission with its discharge',
     );
   }
 
