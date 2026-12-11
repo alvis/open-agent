@@ -4,7 +4,7 @@
 
 Model every provider, harness, ACP agent and network as a typed driver registered in one compile-time catalog. Core branches only on declared provider capabilities, and each workstation is described by a profile validated before any provider call.
 
-- Status: `Accepted`, partly superseded by [ADR-16](adr-16-host-driven-guest-setup.md): the `servicesMode` axis is replaced by each provider's `serviceBackend`, and the guest-leaf registry exception no longer applies; by [ADR-18](adr-18-layer-boundaries-and-runtime-output-contracts.md): identifiers are declared in the domain and the registry lives in composition; and by [ADR-20](adr-20-storage-capability.md): the `persistence` axis is grouped into the `storage` capability
+- Status: `Accepted`, partly superseded by [ADR-16](adr-16-host-driven-guest-setup.md): the `servicesMode` axis is replaced by each provider's `serviceBackend`, and the guest-leaf registry exception no longer applies; by [ADR-18](adr-18-layer-boundaries-and-runtime-output-contracts.md): identifiers are declared in the domain and the registry lives in composition; and by [ADR-20](adr-20-storage-capability.md): the `persistence` axis is grouped into the `storage` capability; and by [ADR-22](adr-22-sprites-2-provider.md): the `sprite2` driver may import three files from the `sprite` driver folder, a one-way exception to the rule that a driver never imports another concrete driver
 - Date: `2026-10-13`
 
 ## 🎯 Motivation

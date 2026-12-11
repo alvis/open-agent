@@ -57,7 +57,7 @@ const CAPABILITY_READS = [
 ] as const;
 
 /** a provider name as a string literal */
-const PROVIDER_NAME = String.raw`['"\x60](?:fly-machine|sprite)['"\x60]`;
+const PROVIDER_NAME = String.raw`['"\x60](?:fly-machine|sprite2?)['"\x60]`;
 
 /** comparisons with a literal provider name */
 const PROVIDER_COMPARISONS = [
@@ -202,6 +202,11 @@ describe('storage isolation search', () => {
     {
       sample: 'provider name compared first beside storage',
       source: "const fixed = 'sprite' !== id && !hasStorageGrowth;",
+      expected: [{ rule: 'provider-named storage branch', line: 1 }],
+    },
+    {
+      sample: 'sprite2-named storage branch',
+      source: "if (provider === 'sprite2') {\n  await growDisk(storage);\n}",
       expected: [{ rule: 'provider-named storage branch', line: 1 }],
     },
     {

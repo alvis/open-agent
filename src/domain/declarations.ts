@@ -50,6 +50,8 @@ export interface StorageCapability {
   growth: readonly StorageGrowth[];
   /** the host can grow the storage on request */
   hostExtend: boolean;
+  /** growing the storage on request restarts the machine; absent means it does not */
+  growthRestarts?: boolean;
 }
 
 /** how the ACP agent port is published */
@@ -163,6 +165,8 @@ export interface ProviderDeclaration<
   awakeAsset?: GuestAsset;
   /** guest program the storage watcher runs, as root, to read the provisioned storage size (`storage-size`) and grow it (`extend-storage <GB>`); required when the storage capability declares `guest-extend`, absent otherwise */
   storageAsset?: GuestAsset;
+  /** guest program the provider runs to serve its URL in front of the agent port; absent when the URL reaches the agent port directly */
+  exposureAsset?: GuestAsset;
 }
 
 /** a process that speaks ACP on a harness's behalf */

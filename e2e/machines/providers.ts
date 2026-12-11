@@ -3,6 +3,7 @@ import { registry } from '#composition/registry';
 import { TEST_PREFIX } from './identity';
 import { createFlyProvider } from './providers/fly';
 import { createSpriteProvider } from './providers/sprite';
+import { createSprite2Provider } from './providers/sprite2';
 
 import type { ProviderId } from '#domain/ids';
 
@@ -25,7 +26,7 @@ export interface WorkstationIdentity {
 
 /** what the provider reports about one supervised service process */
 export interface ServiceProcess {
-  /** service name */
+  /** the supervisor's identifier for the service */
   name: string;
   /** current status */
   status: string;
@@ -146,7 +147,14 @@ export function createMachineProvider(
   type: MachineType,
   options: MachineProviderOptions,
 ): MachineProvider {
-  return type === 'sprite'
-    ? createSpriteProvider(options)
-    : createFlyProvider(options);
+  switch (type) {
+    case 'sprite':
+      return createSpriteProvider(options);
+    case 'fly-machine':
+      return createFlyProvider(options);
+    case 'sprite2':
+      return createSprite2Provider(options);
+    default:
+      return type satisfies never;
+  }
 }

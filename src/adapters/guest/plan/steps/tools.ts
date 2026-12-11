@@ -250,7 +250,9 @@ function npmActions(source: NpmToolSource): SourceActions {
 /**
  * decides the calls of a system package step: mask the vendor services, add
  * the signed repository, then install the packages; it is in place once every
- * package is installed
+ * package is installed and every vendor service masked, since a package an
+ * earlier step installed, such as bootstrap's cron, may have started its
+ * vendor service under a systemd init
  * @param source the packages
  * @returns the libraries, calls and limit of the step
  * @throws {Error} when the repository has no entry for the source's family
@@ -258,8 +260,10 @@ function npmActions(source: NpmToolSource): SourceActions {
 function systemActions(source: SystemToolSource): SourceActions {
   const { packages, repository, vendorServices = [] } = source;
   const prepare: LibraryCall[] = [];
+  const masked: LibraryCall[] = [];
   if (vendorServices.length > 0) {
     prepare.push(['oa_mask_service', ...vendorServices]);
+    masked.push(['oa_service_masked', ...vendorServices]);
   }
   if (repository) {
     const entry = repository[source.family];
@@ -281,7 +285,7 @@ function systemActions(source: SystemToolSource): SourceActions {
 
   return {
     libraries: [],
-    check: [['oa_pkg_installed', ...packages]],
+    check: [['oa_pkg_installed', ...packages], ...masked],
     apply: [...prepare, ['oa_pkg_install', ...packages]],
     timeoutMs: SYSTEM_LIMIT_MS,
   };

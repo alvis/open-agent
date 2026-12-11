@@ -10,8 +10,10 @@ import {
 import { dependencies } from '../../mocks/dependencies';
 import { createFilesystemSprite, workstationOf } from '../../mocks/sprites';
 
+import type { CommandOptions } from '#application/contracts';
 import type { ProviderDriver } from '#application/ports/drivers';
 import type { Interaction } from '#application/ports/interaction';
+import type { WorkstationRecord } from '#domain/workstation';
 
 // --- CONSTANTS --- //
 
@@ -23,12 +25,17 @@ const workstation = workstationOf(
 ).workstation;
 const growable = dependencies.registry.providers['fly-machine'].capabilities;
 const fixed = dependencies.registry.providers.sprite.capabilities;
+const restarting: ProviderDriver['capabilities'] = {
+  ...growable,
+  storage: { ...growable.storage, growthRestarts: true },
+};
 
 // --- HELPERS --- //
 
 /**
  * a provider whose storage is CURRENT_GB and grows to any larger size
  * @param extension what the provider reports after growing, by requested size
+ * @param capabilities what the provider declares; host growth that keeps the machine running by default
  * @returns the provider and its extend operation
  */
 function providerGrowing(
@@ -36,6 +43,7 @@ function providerGrowing(
     sizeGb: Math.max(CURRENT_GB, sizeGb),
     needsRestart: false,
   }),
+  capabilities: ProviderDriver['capabilities'] = growable,
 ): {
   provider: ProviderDriver;
   extendStorage: ReturnType<typeof vi.fn<NonNullable<typeof extension>>>;
@@ -43,40 +51,79 @@ function providerGrowing(
   const extendStorage = vi.fn<NonNullable<typeof extension>>(extension);
   const provider = {
     displayName: 'Test provider',
-    capabilities: growable,
+    capabilities,
     extendStorage,
   } satisfies Partial<ProviderDriver> as Partial<ProviderDriver> as ProviderDriver;
 
   return { provider, extendStorage };
 }
 
+/** how a growth run is invoked beyond its provider and size */
+interface GrowthRun {
+  /** parsed setup flags; none by default */
+  options?: CommandOptions;
+  /** the answer to the restart question; a decline by default */
+  answer?: boolean;
+  /** the workstation as recorded; the shared fixture by default */
+  target?: WorkstationRecord;
+}
+
 /**
- * runs the growth with a status sink
+ * runs the growth with a status sink and a confirm prompt
  * @param provider provider hosting the workstation
  * @param minStorageGb size supplied by --storage, if any
- * @returns the outcome and every status line published
+ * @param run flags, prompt answer and workstation of the run
+ * @returns the outcome, every status line published and every question asked
  */
 async function grow(
   provider: ProviderDriver,
   minStorageGb?: number,
+  run: GrowthRun = {},
 ): Promise<{
   outcome: Awaited<ReturnType<typeof growStorageWhenRequested>>;
   statuses: unknown[];
+  questions: unknown[];
 }> {
+  const { options = {}, answer = false, target = workstation } = run;
   const status = vi.fn<Interaction['status']>();
+  const confirm = vi.fn<Interaction['confirm']>(async () => answer);
   const interaction = {
     status,
+    confirm,
   } satisfies Partial<Interaction> as Partial<Interaction> as Interaction;
   const outcome = await growStorageWhenRequested({
     provider,
-    workstation,
+    workstation: target,
     supplied: {
       options: minStorageGb === undefined ? {} : { minStorageGb },
     },
+    options,
     interaction,
   });
 
-  return { outcome, statuses: status.mock.calls.map(([update]) => update) };
+  return {
+    outcome,
+    statuses: status.mock.calls.map(([update]) => update),
+    questions: confirm.mock.calls.map(([question]) => question),
+  };
+}
+
+/**
+ * runs the growth with no interaction at all
+ * @param provider provider hosting the workstation
+ * @param minStorageGb size supplied by --storage
+ * @returns the outcome
+ */
+async function growWithoutInteraction(
+  provider: ProviderDriver,
+  minStorageGb: number,
+): ReturnType<typeof growStorageWhenRequested> {
+  return growStorageWhenRequested({
+    provider,
+    workstation,
+    supplied: { options: { minStorageGb } },
+    options: {},
+  });
 }
 
 // --- TEST SUITES --- //
@@ -88,6 +135,7 @@ describe('fn:growStorageWhenRequested', () => {
     await expect(grow(provider)).resolves.toEqual({
       outcome: undefined,
       statuses: [],
+      questions: [],
     });
     expect(extendStorage.mock.calls).toEqual([]);
   });
@@ -98,6 +146,7 @@ describe('fn:growStorageWhenRequested', () => {
     await expect(grow(provider, 60)).resolves.toEqual({
       outcome: { sizeGb: 60, needsRestart: false },
       statuses: [{ kind: 'success', message: 'Storage is 60 GB' }],
+      questions: [],
     });
     expect(extendStorage.mock.calls).toEqual([[workstation, 60]]);
   });
@@ -108,6 +157,7 @@ describe('fn:growStorageWhenRequested', () => {
     await expect(grow(provider, CURRENT_GB)).resolves.toEqual({
       outcome: { sizeGb: CURRENT_GB, needsRestart: false },
       statuses: [{ kind: 'success', message: 'Storage is 40 GB' }],
+      questions: [],
     });
   });
 
@@ -133,6 +183,7 @@ describe('fn:growStorageWhenRequested', () => {
           message: expect.stringContaining('usable after the next restart'),
         },
       ],
+      questions: [],
     });
   });
 
@@ -163,6 +214,166 @@ describe('fn:growStorageWhenRequested', () => {
     await expect(grow(provider, 60)).rejects.toMatchObject({
       code: 'PROVIDER',
       message: expect.stringContaining('50 GB'),
+    });
+  });
+
+  it('should grow without a restart warning or question when the provider grows live', async () => {
+    const { provider } = providerGrowing();
+
+    await expect(
+      grow(provider, 60, { options: { nonInteractive: true } }),
+    ).resolves.toEqual({
+      outcome: { sizeGb: 60, needsRestart: false },
+      statuses: [{ kind: 'success', message: 'Storage is 60 GB' }],
+      questions: [],
+    });
+  });
+
+  describe('on a provider whose growth restarts the machine', () => {
+    const warning = {
+      kind: 'warning',
+      message: `Growing the storage of ${workstation.name} to 60 GB restarts the machine to take effect; running sessions and processes stop`,
+    };
+
+    it('should grow without asking when --yes gives consent', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      await expect(
+        grow(provider, 60, { options: { yes: true } }),
+      ).resolves.toEqual({
+        outcome: { sizeGb: 60, needsRestart: false },
+        statuses: [warning, { kind: 'success', message: 'Storage is 60 GB' }],
+        questions: [],
+      });
+      expect(extendStorage.mock.calls).toEqual([[workstation, 60]]);
+    });
+
+    it('should grow once the user agrees to restart', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      await expect(grow(provider, 60, { answer: true })).resolves.toEqual({
+        outcome: { sizeGb: 60, needsRestart: false },
+        statuses: [warning, { kind: 'success', message: 'Storage is 60 GB' }],
+        questions: [
+          {
+            message: `Restart ${workstation.name} to grow its storage to 60 GB?`,
+            defaultAnswer: false,
+          },
+        ],
+      });
+      expect(extendStorage.mock.calls).toEqual([[workstation, 60]]);
+    });
+
+    it('should pass on that the growth restarted the machine, so setup reconnects', async () => {
+      const { provider } = providerGrowing(
+        async (_, sizeGb) => ({ sizeGb, needsRestart: false, restarted: true }),
+        restarting,
+      );
+
+      const { outcome, statuses } = await grow(provider, 60, {
+        options: { yes: true },
+      });
+
+      expect({ outcome, statuses }).toEqual({
+        outcome: { sizeGb: 60, needsRestart: false, restarted: true },
+        statuses: [warning, { kind: 'success', message: 'Storage is 60 GB' }],
+      });
+    });
+
+    it('should cancel without growing when the user declines to restart', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      await expect(grow(provider, 60, { answer: false })).rejects.toMatchObject(
+        { action: 'cancel' },
+      );
+      expect(extendStorage.mock.calls).toEqual([]);
+    });
+
+    it.each([
+      { label: 'a non-interactive run', nonInteractive: true },
+      { label: 'a run without prompts', nonInteractive: false },
+    ])(
+      'should refuse $label that did not pass --yes',
+      async ({ nonInteractive }) => {
+        const { provider, extendStorage } = providerGrowing(
+          undefined,
+          restarting,
+        );
+
+        const growing = nonInteractive
+          ? grow(provider, 60, { options: { nonInteractive: true } })
+          : growWithoutInteraction(provider, 60);
+
+        await expect(growing).rejects.toMatchObject({
+          code: 'USAGE',
+          message: `${warning.message}; pass --yes to grow storage without asking`,
+        });
+        expect(extendStorage.mock.calls).toEqual([]);
+      },
+    );
+
+    it('should neither ask nor grow when the recorded storage is already the supplied size', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      await expect(
+        grow(provider, CURRENT_GB, {
+          target: { ...workstation, storageGb: CURRENT_GB },
+        }),
+      ).resolves.toEqual({
+        outcome: { sizeGb: CURRENT_GB, needsRestart: false },
+        statuses: [{ kind: 'success', message: 'Storage is 40 GB' }],
+        questions: [],
+      });
+      expect(extendStorage.mock.calls).toEqual([]);
+    });
+
+    it('should refuse to shrink the recorded storage without asking', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      const growing = grow(provider, 20, {
+        target: { ...workstation, storageGb: CURRENT_GB },
+        answer: true,
+      });
+
+      await expect(growing).rejects.toMatchObject({
+        code: 'INPUT',
+        message: expect.stringContaining(
+          'already 40 GB; storage never shrinks',
+        ),
+      });
+      expect(extendStorage.mock.calls).toEqual([]);
+    });
+
+    it('should ask when the recorded storage is smaller than the supplied size', async () => {
+      const { provider, extendStorage } = providerGrowing(
+        undefined,
+        restarting,
+      );
+
+      const { questions } = await grow(provider, 60, {
+        target: { ...workstation, storageGb: CURRENT_GB },
+        answer: true,
+      });
+
+      expect(questions).toHaveLength(1);
+      expect(extendStorage.mock.calls).toEqual([
+        [{ ...workstation, storageGb: CURRENT_GB }, 60],
+      ]);
     });
   });
 });

@@ -44,12 +44,12 @@ const failure = new Error('Provider inventory unavailable');
  * @returns dependencies with isolated management boundaries
  */
 function inventoriesOf(
-  inventories: Record<ProviderId, Array<typeof workstation> | Error>,
+  inventories: Partial<Record<ProviderId, Array<typeof workstation> | Error>>,
 ) {
   const inventory = (id: ProviderId) =>
     ({
       list: async () => {
-        const result = inventories[id];
+        const result = inventories[id] ?? [];
         if (result instanceof Error) {
           throw result;
         }
@@ -57,7 +57,7 @@ function inventoriesOf(
         return result;
       },
       get: async () => {
-        const result = inventories[id];
+        const result = inventories[id] ?? [];
         if (result instanceof Error) {
           throw result;
         }
@@ -94,6 +94,16 @@ function inventoriesOf(
           authenticate: () => ({
             ...dependencies.registry.providers['fly-machine'],
             ...inventory('fly-machine'),
+          }),
+        },
+        'sprite2': {
+          ...dependencies.registry.providers.sprite2,
+          preflight: dependencies.registry.providers.sprite2.preflight.bind(
+            dependencies.registry.providers.sprite2,
+          ),
+          authenticate: () => ({
+            ...dependencies.registry.providers.sprite2,
+            ...inventory('sprite2'),
           }),
         },
       },

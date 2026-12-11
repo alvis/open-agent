@@ -49,7 +49,7 @@ export interface MachineHarness {
   /**
    * names a workstation inside the run prefix and its machine type's letter
    * @param suffix short role suffix
-   * @returns workstation name
+   * @returns the prefixed name, unique to this run and machine type
    */
   workstationName(suffix: string): string;
   /**
@@ -84,6 +84,7 @@ const PREFLIGHT_TIMEOUT_MS = 120_000;
 const TYPE_TAGS: Readonly<Record<MachineType, string>> = {
   'sprite': 's',
   'fly-machine': 'f',
+  'sprite2': 'v',
 };
 
 /**

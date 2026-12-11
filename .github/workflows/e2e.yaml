@@ -26,6 +26,9 @@ on:
       TEST_SPRITES_API_KEY:
         description: Fly Sprites organization token for the Sprite machine spec
         required: true
+      TEST_SPRITES2_API_KEY:
+        description: Sprites 2 organization key for the Sprite 2 machine spec
+        required: true
       TEST_TAILSCALE_API_TOKEN:
         description: Tailscale management API key
         required: true
@@ -73,14 +76,15 @@ jobs:
           TEST_CLIPROXYAPI_BASE_URL: ${{ secrets.TEST_CLIPROXYAPI_BASE_URL }}
           TEST_FLY_API_KEY: ${{ secrets.TEST_FLY_API_KEY }}
           TEST_SPRITES_API_KEY: ${{ secrets.TEST_SPRITES_API_KEY }}
+          TEST_SPRITES2_API_KEY: ${{ secrets.TEST_SPRITES2_API_KEY }}
           TEST_TAILSCALE_API_TOKEN: ${{ secrets.TEST_TAILSCALE_API_TOKEN }}
           TEST_TAILSCALE_EXIT_NODE: ${{ secrets.TEST_TAILSCALE_EXIT_NODE }}
           TEST_TAILSCALE_TAILNET: ${{ secrets.TEST_TAILSCALE_TAILNET }}
         run: |
           missing=0
           for name in TEST_CLIPROXYAPI_API_KEY TEST_CLIPROXYAPI_BASE_URL TEST_FLY_API_KEY \
-            TEST_SPRITES_API_KEY TEST_TAILSCALE_API_TOKEN TEST_TAILSCALE_EXIT_NODE \
-            TEST_TAILSCALE_TAILNET; do
+            TEST_SPRITES_API_KEY TEST_SPRITES2_API_KEY TEST_TAILSCALE_API_TOKEN \
+            TEST_TAILSCALE_EXIT_NODE TEST_TAILSCALE_TAILNET; do
             if [ -z "${!name}" ]; then
               echo "::error::the $name secret is not set"
               missing=1
@@ -125,6 +129,7 @@ jobs:
             TEST_CLIPROXYAPI_BASE_URL=${{ secrets.TEST_CLIPROXYAPI_BASE_URL }}
             TEST_FLY_API_KEY=${{ secrets.TEST_FLY_API_KEY }}
             TEST_SPRITES_API_KEY=${{ secrets.TEST_SPRITES_API_KEY }}
+            TEST_SPRITES2_API_KEY=${{ secrets.TEST_SPRITES2_API_KEY }}
             TEST_TAILSCALE_API_TOKEN=${{ secrets.TEST_TAILSCALE_API_TOKEN }}
             TEST_TAILSCALE_EXIT_NODE=${{ secrets.TEST_TAILSCALE_EXIT_NODE }}
             TEST_TAILSCALE_TAILNET=${{ secrets.TEST_TAILSCALE_TAILNET }}

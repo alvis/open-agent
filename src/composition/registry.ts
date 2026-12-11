@@ -6,6 +6,7 @@ import { none } from '#adapters/drivers/networks/none';
 import { tailscale } from '#adapters/drivers/networks/tailscale';
 import { flyMachine as flyMachineProvider } from '#adapters/drivers/providers/fly-machine';
 import { sprite as spriteProvider } from '#adapters/drivers/providers/sprite';
+import { sprite2 as sprite2Provider } from '#adapters/drivers/providers/sprite2';
 
 import type {
   DriverRegistry,
@@ -18,9 +19,11 @@ const sprite: ProviderDriver<'sprite'> = spriteProvider;
 
 const flyMachine: ProviderDriver<'fly-machine'> = flyMachineProvider;
 
+const sprite2: ProviderDriver<'sprite2'> = sprite2Provider;
+
 /** compile-time list of every available driver, keyed by kind and id; a missing or extra driver fails to compile */
 export const registry = {
-  providers: { sprite, 'fly-machine': flyMachine },
+  providers: { sprite, 'fly-machine': flyMachine, sprite2 },
   harnesses: { claude, codex },
   agents: { t3 },
   networks: { none, tailscale },
