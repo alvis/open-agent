@@ -2,10 +2,10 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SpriteProvider } from '#adapters/drivers/providers/sprite';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -24,7 +24,6 @@ import {
   createFilesystemSprite,
   guestOf,
   holdServices,
-  serveServiceRegistry,
 } from '../mocks/sprites';
 
 import type { CommandRequest } from '#application/contracts';
@@ -43,7 +42,7 @@ vi.mock(
 );
 
 const NAME = 'ready-workstation';
-const TOKEN = 'workflow-org/1234/0123abcd/4567ef89';
+const TOKEN = 'fm2_workflow-org-key';
 
 const SERVED = {
   ok: true,
@@ -122,15 +121,13 @@ describe('fn:createWorkstation', () => {
       createFilesystemSprite({ root: directory.path, name: NAME }),
       {
         id: 'sprite-ready-workflow',
-        organizationName: 'fixture-organization',
+        organization: 'fixture-organization',
         labels: [MANAGED_LABEL, SCHEMA_LABEL],
         url: `https://${NAME}.sprites.app/`,
-        urlSettings: { auth: 'sprite' },
         status: 'running',
       },
     );
     holdServices(sprite);
-    serveServiceRegistry(sprite);
     const events: string[] = [];
     const channel = guestOf(sprite);
     const rootSession = standInSession(channel);
@@ -171,23 +168,23 @@ describe('fn:createWorkstation', () => {
       },
     });
     using list = vi
-      .spyOn(SpritesClient.prototype, 'listAllSprites')
+      .spyOn(SpritesApi.prototype, 'listSprites')
       .mockImplementation(async () => []);
     using create = vi
-      .spyOn(SpritesClient.prototype, 'createSprite')
+      .spyOn(SpritesApi.prototype, 'createSprite')
       .mockImplementation(async () => sprite);
     using visibility = vi
-      .spyOn(sprite, 'updateURLSettings')
-      .mockImplementation(async (settings) => {
+      .spyOn(SpritesApi.prototype, 'updateUrlSettings')
+      .mockImplementation(async () => {
         events.push('exposed');
-        Object.assign(sprite.urlSettings, settings);
       });
-    vi.spyOn(sprite, 'update').mockImplementation(async (update) => {
-      events.push('ready recorded');
-      Object.assign(sprite, update);
+    vi.spyOn(SpritesApi.prototype, 'updateLabels').mockImplementation(
+      async (_name, labels) => {
+        events.push('ready recorded');
 
-      return sprite;
-    });
+        return Object.assign(sprite, { labels });
+      },
+    );
     const finishStages: Array<{ event: string; outcome: string | undefined }> =
       [];
     const operation = new OperationContext({
@@ -213,13 +210,17 @@ describe('fn:createWorkstation', () => {
         readiness: { ready: true, failures: [] },
       },
     });
-    expect(sprite.urlSettings).toMatchObject({ auth: 'public' });
     expect(sprite.labels).toContain(SETUP_READY_LABEL);
     expect(create.mock.calls).toEqual([
-      [NAME, expect.objectContaining({ urlSettings: { auth: 'sprite' } })],
+      [
+        expect.objectContaining({
+          name: NAME,
+          urlSettings: { auth: 'sprite' },
+        }),
+      ],
     ]);
-    expect(list.mock.calls).toEqual([[]]);
-    expect(visibility.mock.calls).toEqual([[{ auth: 'public' }]]);
+    expect(list.mock.calls).toEqual([[{ prefix: NAME }]]);
+    expect(visibility.mock.calls).toEqual([[NAME, { auth: 'public' }]]);
     expect(events).toEqual(['inspected', 'exposed', 'ready recorded']);
     expect(finishStages).toEqual([{ event: 'complete', outcome: 'ok' }]);
   });
@@ -233,17 +234,17 @@ describe('fn:createWorkstation', () => {
       createFilesystemSprite({ root: directory.path, name: NAME }),
       {
         id: 'sprite-retained-after-create',
-        organizationName: 'fixture-organization',
+        organization: 'fixture-organization',
         labels: [MANAGED_LABEL, SCHEMA_LABEL],
       },
     );
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
       async () => [],
     );
     using create = vi
-      .spyOn(SpritesClient.prototype, 'createSprite')
+      .spyOn(SpritesApi.prototype, 'createSprite')
       .mockRejectedValue(new Error('provider create rejected'));
-    vi.spyOn(SpritesClient.prototype, 'getSprite').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'getSprite').mockImplementation(
       async () => sprite,
     );
 
@@ -261,7 +262,7 @@ describe('fn:createWorkstation', () => {
           setupIncomplete: true,
         },
       },
-      providerCalls: [[NAME, expect.anything()]],
+      providerCalls: [[expect.objectContaining({ name: NAME })]],
     });
   });
 
@@ -274,35 +275,37 @@ describe('fn:createWorkstation', () => {
       createFilesystemSprite({ root: directory.path, name: NAME }),
       {
         id: 'sprite-incomplete-workflow',
-        organizationName: 'fixture-organization',
+        organization: 'fixture-organization',
         labels: [MANAGED_LABEL, SCHEMA_LABEL],
         url: `https://${NAME}.sprites.app/`,
-        urlSettings: { auth: 'sprite' },
         status: 'running',
       },
     );
+    holdServices(sprite);
     const events: string[] = [];
-    vi.spyOn(SpritesClient.prototype, 'listAllSprites').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'listSprites').mockImplementation(
       async () => [],
     );
-    vi.spyOn(SpritesClient.prototype, 'createSprite').mockImplementation(
+    vi.spyOn(SpritesApi.prototype, 'createSprite').mockImplementation(
       async () => sprite,
     );
     vi.spyOn(SpriteProvider.prototype, 'openGuest').mockRejectedValue(
       new ProviderFault({ code: 'failed', message: 'guest opening failed' }),
     );
-    vi.spyOn(sprite, 'updateURLSettings').mockImplementation(
-      async (settings) => {
+    let auth = 'sprite';
+    vi.spyOn(SpritesApi.prototype, 'updateUrlSettings').mockImplementation(
+      async (_name, settings) => {
         events.push(`visibility:${settings.auth}`);
-        Object.assign(sprite.urlSettings, settings);
+        auth = settings.auth;
       },
     );
-    vi.spyOn(sprite, 'update').mockImplementation(async (update) => {
-      events.push('labels:incomplete');
-      Object.assign(sprite, update);
+    vi.spyOn(SpritesApi.prototype, 'updateLabels').mockImplementation(
+      async (_name, labels) => {
+        events.push('labels:incomplete');
 
-      return sprite;
-    });
+        return Object.assign(sprite, { labels });
+      },
+    );
     const finishStages: Array<{ event: string; outcome: string | undefined }> =
       [];
     const operation = new OperationContext({
@@ -320,7 +323,7 @@ describe('fn:createWorkstation', () => {
 
     expect({
       result,
-      auth: sprite.urlSettings.auth,
+      auth,
       labels: sprite.labels,
       events,
       finishStages,

@@ -2,9 +2,9 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -19,13 +19,17 @@ import { OPEN_AGENT_VERSION } from '#kernel/version';
 import { environmentOf } from '../fixtures/environment';
 import { DISABLED_NETWORK_PROFILE } from '../fixtures/profile';
 import { dependencies, dependenciesWith } from '../mocks/dependencies';
-import { createFilesystemSprite, holdServices } from '../mocks/sprites';
-
-import type { Sprite } from '@fly/sprites';
+import {
+  createFilesystemSprite,
+  holdServices,
+  runningService,
+} from '../mocks/sprites';
 
 import type { GuestMechanics } from '#application/ports/guest';
 import type { Interaction } from '#application/ports/interaction';
 import type { GuestInspection } from '#domain/observations/inspection';
+
+import type { FilesystemSprite } from '../mocks/sprites';
 
 // a selected setup section runs through the framed guest shell boundary
 vi.mock(
@@ -33,7 +37,7 @@ vi.mock(
   async () => import('../mocks/session'),
 );
 
-const TOKEN = 'workflow-org/1234/0123abcd/4567ef89';
+const TOKEN = 'fm2_workflow-org-key';
 const options = { nonInteractive: true, localCredentials: false } as const;
 
 function withoutProviderCredentials(): void {
@@ -46,7 +50,7 @@ function spriteCredential(): void {
   vi.stubEnv('FLY_API_KEY', undefined);
 }
 
-async function managedSprite(root: string): Promise<Sprite> {
+async function managedSprite(root: string): Promise<FilesystemSprite> {
   const sprite = Object.assign(
     createFilesystemSprite({
       root,
@@ -55,7 +59,7 @@ async function managedSprite(root: string): Promise<Sprite> {
     }),
     {
       id: 'sprite-workstation',
-      organizationName: 'fixture-organization',
+      organization: 'fixture-organization',
       labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
         setup: 'ready',
         profile: summarizeProfile(DISABLED_NETWORK_PROFILE),
@@ -65,26 +69,14 @@ async function managedSprite(root: string): Promise<Sprite> {
       status: 'running',
     },
   );
-  vi.spyOn(SpritesClient.prototype, 'getSprite').mockResolvedValue(sprite);
-  vi.spyOn(sprite, 'update').mockImplementation(async (update) =>
-    Object.assign(sprite, update),
-  );
-  vi.spyOn(sprite, 'updateURLSettings').mockResolvedValue(undefined);
+  vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(sprite);
   const agentName =
     dependencies.registry.agents[DISABLED_NETWORK_PROFILE.agent].service.name;
-  holdServices(sprite).set(agentName, {
-    name: agentName,
-    cmd: '/bin/true',
-    args: [],
-    needs: [],
-    state: { name: agentName, status: 'running' },
-  });
-  await sprite
-    .filesystem()
-    .writeFile(
-      ENVIRONMENT_PATH,
-      JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
-    );
+  holdServices(sprite).set(agentName, runningService(['/bin/true']));
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(DISABLED_NETWORK_PROFILE)),
+  );
 
   return sprite;
 }
@@ -102,7 +94,7 @@ const interaction: Interaction = {
 describe('fn:runCommand', () => {
   it('should dispatch create and report missing provider credentials before creating a machine', async () => {
     withoutProviderCredentials();
-    const create = vi.spyOn(SpritesClient.prototype, 'createSprite');
+    const create = vi.spyOn(SpritesApi.prototype, 'createSprite');
     const stages: string[] = [];
     const operation = new OperationContext({
       signal: new AbortController().signal,
@@ -142,7 +134,7 @@ describe('fn:runCommand', () => {
   it('should list available providers and mark providers without credentials unavailable', async () => {
     spriteCredential();
     const list = vi
-      .spyOn(SpritesClient.prototype, 'listAllSprites')
+      .spyOn(SpritesApi.prototype, 'listSprites')
       .mockResolvedValue([]);
 
     const result = await runCommand(dependencies, {
@@ -165,7 +157,7 @@ describe('fn:runCommand', () => {
     withoutProviderCredentials();
     vi.stubEnv('OPEN_AGENT_SPRITE_SOURCE', TOKEN);
     const list = vi
-      .spyOn(SpritesClient.prototype, 'listAllSprites')
+      .spyOn(SpritesApi.prototype, 'listSprites')
       .mockResolvedValue([]);
 
     const result = await runCommand(dependencies, {
@@ -272,7 +264,7 @@ describe('fn:runCommand', () => {
     withoutProviderCredentials();
     const secret = vi.fn(async () => TOKEN);
     const list = vi
-      .spyOn(SpritesClient.prototype, 'listAllSprites')
+      .spyOn(SpritesApi.prototype, 'listSprites')
       .mockResolvedValue([]);
 
     const result = await runCommand(
@@ -394,7 +386,7 @@ describe('fn:runCommand', () => {
     );
     await managedSprite(directory.path);
     const input = vi.fn(async () => 'another-workstation');
-    const deletion = vi.spyOn(SpritesClient.prototype, 'deleteSprite');
+    const deletion = vi.spyOn(SpritesApi.prototype, 'deleteSprite');
 
     const result = await runCommand(
       dependencies,

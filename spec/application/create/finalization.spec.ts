@@ -1,7 +1,5 @@
 import { PassThrough } from 'node:stream';
 
-import { Sprite, SpritesClient } from '@fly/sprites';
-
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -34,7 +32,11 @@ import { registry } from '#composition/registry';
 
 import { CommandFault } from '#kernel/faults';
 
-import { OperationContext, withOperation } from '#kernel/operation';
+import {
+  OperationContext,
+  runOperation,
+  withOperation,
+} from '#kernel/operation';
 
 import { rememberSecret } from '#kernel/redaction';
 
@@ -47,8 +49,14 @@ import {
 
 import { dependencies, dependenciesWith } from '../../mocks/dependencies';
 
-import { guestOf, providerOf } from '../../mocks/sprites';
+import {
+  guestOf,
+  holdServices,
+  providerOf,
+  spriteNamed,
+} from '../../mocks/sprites';
 
+import type { UrlSettings } from '#adapters/drivers/providers/sprite/wire';
 import type { CommandOptions } from '#application/contracts';
 
 import type { CreateContext } from '#application/create/context';
@@ -64,6 +72,8 @@ import type { CommandResult } from '#application/result';
 import type { GuestInspection } from '#domain/observations/inspection';
 
 import type { WorkstationRecord } from '#domain/workstation';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 vi.mock(
   '#application/create/configuration',
@@ -216,54 +226,51 @@ const observed = {
 } satisfies GuestInspection;
 
 /**
- * provides one identified SDK Sprite with real finalization and controlled SDK writes
+ * provides one identified Sprite stand-in with real finalization and controlled Sprites API writes
  * @returns Sprite and ordered provider mutation observations
  */
 function createSprite() {
-  const client = new SpritesClient('cor04-generated-sdk-token');
-  const sprite: Sprite = Object.assign(
-    new Sprite('ready-workstation', client),
+  const sprite: FilesystemSprite = Object.assign(
+    spriteNamed('ready-workstation'),
     {
       id: 'sprite-ready-42',
-      organizationName: 'fixture-organization',
+      organization: 'fixture-organization',
       labels: [MANAGED_LABEL, SCHEMA_LABEL],
       url: 'https://ready-workstation.sprites.app/',
-      urlSettings: { auth: 'sprite' },
       status: 'running',
     },
   );
-  vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
+  holdServices(sprite);
+  vi.spyOn(sprite.api, 'getSprite').mockResolvedValue(sprite);
+  const exposure: UrlSettings = { auth: 'sprite' };
   const mutations: string[] = [];
   const visibility = vi
-    .spyOn(sprite, 'updateURLSettings')
-    .mockImplementation(async (settings) => {
+    .spyOn(sprite.api, 'updateUrlSettings')
+    .mockImplementation(async (_name, settings) => {
       mutations.push(`visibility:${settings.auth}`);
-      sprite.urlSettings = settings;
+      exposure.auth = settings.auth;
     });
   const labels = vi
-    .spyOn(sprite, 'update')
-    .mockImplementation(async (update) => {
+    .spyOn(sprite.api, 'updateLabels')
+    .mockImplementation(async (_name, next) => {
       mutations.push(
-        update.labels?.includes(SETUP_READY_LABEL)
-          ? 'labels:ready'
-          : 'labels:incomplete',
+        next.includes(SETUP_READY_LABEL) ? 'labels:ready' : 'labels:incomplete',
       );
-      Object.assign(sprite, update);
 
-      return sprite;
+      return Object.assign(sprite, { labels: [...next] });
     });
 
-  return { sprite, mutations, visibility, labels };
+  return { sprite, exposure, mutations, visibility, labels };
 }
 
 /**
  * supplies verified create inputs without invoking preflight or an installer
- * @param sprite SDK Sprite selected for finalization
+ * @param sprite Sprite stand-in selected for finalization
  * @param options optional pairing and disclosure controls
  * @returns complete create context consumed by the real helper
  */
 function buildCreateContext(
-  sprite: Sprite,
+  sprite: FilesystemSprite,
   options: CommandOptions = {},
 ): CreateContext {
   return {
@@ -280,7 +287,7 @@ function buildCreateContext(
     token: 'cor04-generated-sdk-token',
     plugins: resolvePluginActions(normalizePluginOptions({})),
     preflight: { checks: ['provider name was available'], reminders: [] },
-    provider: providerOf(sprite.client),
+    provider: providerOf(sprite.api),
   };
 }
 
@@ -326,7 +333,7 @@ describe('fn:finalizeCreate READY boundary', () => {
     const { sprite, mutations } = createSprite();
     const secret = 'cor04-generated-pairing-secret';
     rememberSecret(secret);
-    vi.spyOn(sprite, 'execFile').mockRejectedValue(
+    vi.spyOn(sprite, 'exec').mockRejectedValue(
       new Error(`pairing rejected ${secret}`),
     );
 
@@ -379,11 +386,14 @@ describe('fn:finalizeCreate READY boundary', () => {
     const controller = new AbortController();
     const operation = new OperationContext({ signal: controller.signal });
     operation.identify({ name: sprite.name, id: sprite.id });
-    const exec = vi.spyOn(sprite, 'execFile').mockImplementation(
-      async () =>
-        new Promise<never>(() => {
-          // Cancellation is observed by runOperation around this SDK call.
-        }),
+    // the Sprites transport races each request against cancellation
+    const exec = vi.spyOn(sprite, 'exec').mockImplementation(async () =>
+      runOperation(
+        async () =>
+          new Promise<never>(() => {
+            // the guest command never answers
+          }),
+      ),
     );
     const pending = withOperation(operation, async () =>
       finalizeCreate(dependencies, {
@@ -432,13 +442,11 @@ describe('fn:finalizeCreate READY boundary', () => {
   it('should keep native pairing disclosure behind structural consent', async () => {
     const token = 'cor04-generated-native-pair-code';
     const ordinary = createSprite();
-    const ordinaryPair = vi
-      .spyOn(ordinary.sprite, 'execFile')
-      .mockResolvedValue({
-        stdout: `Token: ${token}\nExpires: in five minutes\n`,
-        stderr: '',
-        exitCode: 0,
-      });
+    const ordinaryPair = vi.spyOn(ordinary.sprite, 'exec').mockResolvedValue({
+      stdout: `Token: ${token}\nExpires: in five minutes\n`,
+      stderr: '',
+      exitCode: 0,
+    });
     const ordinaryResult = await finalizeCreate(dependencies, {
       workstation: toRecord(ordinary.sprite),
       guest: guestOf(ordinary.sprite),
@@ -456,13 +464,11 @@ describe('fn:finalizeCreate READY boundary', () => {
     );
 
     const permitted = createSprite();
-    const requestedPair = vi
-      .spyOn(permitted.sprite, 'execFile')
-      .mockResolvedValue({
-        stdout: `Token: ${token}\nExpires: in five minutes\n`,
-        stderr: '',
-        exitCode: 0,
-      });
+    const requestedPair = vi.spyOn(permitted.sprite, 'exec').mockResolvedValue({
+      stdout: `Token: ${token}\nExpires: in five minutes\n`,
+      stderr: '',
+      exitCode: 0,
+    });
     const permittedResult = await finalizeCreate(dependencies, {
       workstation: toRecord(permitted.sprite),
       guest: guestOf(permitted.sprite),
@@ -504,7 +510,7 @@ describe('fn:finalizeCreate READY boundary', () => {
   it('should not mint pairing by default after READY', async () => {
     const { sprite, mutations } = createSprite();
     const pair = vi
-      .spyOn(sprite, 'execFile')
+      .spyOn(sprite, 'exec')
       .mockRejectedValue(new Error('unexpected native pairing'));
 
     const result = await finalizeCreate(dependencies, {
@@ -527,7 +533,7 @@ describe('fn:finalizeCreate READY boundary', () => {
 
   it('should explain empty pairing diagnostics without demoting READY', async () => {
     const { sprite, mutations } = createSprite();
-    vi.spyOn(sprite, 'execFile').mockRejectedValue(
+    vi.spyOn(sprite, 'exec').mockRejectedValue(
       Object.assign(new Error('no diagnostic'), { message: '' }),
     );
 
@@ -743,30 +749,30 @@ describe('fn:finalizeCreate READY boundary', () => {
   ] as const)(
     'should recover $stage before optional pairing starts',
     async ({ prepare, message, code, beforeRecovery }) => {
-      const { sprite, mutations, visibility, labels } = createSprite();
+      const { sprite, exposure, mutations, visibility, labels } =
+        createSprite();
       const pair = vi
-        .spyOn(sprite, 'execFile')
+        .spyOn(sprite, 'exec')
         .mockRejectedValue(new Error('unexpected native pairing'));
       if (prepare === 'url') {
         sprite.url = '';
       } else if (prepare === 'public') {
-        visibility.mockImplementation(async (settings) => {
+        visibility.mockImplementation(async (_name, settings) => {
           mutations.push(`visibility:${settings.auth}`);
           if (settings.auth === 'public') {
             throw new Error(message);
           }
-          sprite.urlSettings = settings;
+          exposure.auth = settings.auth;
         });
       } else {
-        labels.mockImplementation(async (update) => {
-          const ready = update.labels?.includes(SETUP_READY_LABEL) === true;
+        labels.mockImplementation(async (_name, next) => {
+          const ready = next.includes(SETUP_READY_LABEL);
           mutations.push(ready ? 'labels:ready' : 'labels:incomplete');
           if (ready) {
             throw new Error(message);
           }
-          Object.assign(sprite, update);
 
-          return sprite;
+          return Object.assign(sprite, { labels: [...next] });
         });
       }
       const context = buildCreateContext(sprite);
@@ -802,7 +808,7 @@ describe('fn:finalizeCreate READY boundary', () => {
         'visibility:sprite',
         'labels:incomplete',
       ]);
-      expect(sprite.urlSettings?.auth).toBe('sprite');
+      expect(exposure.auth).toBe('sprite');
       expect(sprite.labels).toContain(SETUP_INCOMPLETE_LABEL);
       expect(sprite.labels).not.toContain(SETUP_READY_LABEL);
       expect(result).toMatchObject({
@@ -851,23 +857,23 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
   ] as const)(
     'should report privacy=$privacy and label=$label independently',
     async ({ privacyFails, labelFails, privacy, label }) => {
-      const { sprite, mutations, visibility, labels } = createSprite();
-      sprite.urlSettings = { auth: 'public' };
-      visibility.mockImplementation(async (settings) => {
+      const { sprite, exposure, mutations, visibility, labels } =
+        createSprite();
+      exposure.auth = 'public';
+      visibility.mockImplementation(async (_name, settings) => {
         mutations.push(`visibility:${settings.auth}`);
         if (privacyFails) {
           throw new Error('privacy update unavailable');
         }
-        sprite.urlSettings = settings;
+        exposure.auth = settings.auth;
       });
-      labels.mockImplementation(async (update) => {
+      labels.mockImplementation(async (_name, next) => {
         mutations.push('labels:incomplete');
         if (labelFails) {
           throw new Error('label update unavailable');
         }
-        Object.assign(sprite, update);
 
-        return sprite;
+        return Object.assign(sprite, { labels: [...next] });
       });
       const primary = new CommandFault({
         code: 'PREFLIGHT',
@@ -896,7 +902,7 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
           recovery: { privacy, incompleteLabel: label },
         },
       });
-      expect(sprite.urlSettings.auth).toBe(privacyFails ? 'public' : 'sprite');
+      expect(exposure.auth).toBe(privacyFails ? 'public' : 'sprite');
       expect(sprite.labels.includes(SETUP_INCOMPLETE_LABEL)).toBe(!labelFails);
     },
   );
@@ -907,7 +913,7 @@ describe('fn:markCreateIncomplete pre-READY recovery', () => {
     rememberSecret(secret);
     const privacyFailure = new Error('privacy unavailable');
     const labelFailure = new Error('label unavailable');
-    visibility.mockImplementation(async (settings) => {
+    visibility.mockImplementation(async (_name, settings) => {
       mutations.push(`visibility:${settings.auth}`);
       throw privacyFailure;
     });

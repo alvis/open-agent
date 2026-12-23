@@ -19,7 +19,7 @@ describe('fn:readOwnershipRecord', () => {
     );
     const sprite = createFilesystemSprite({ root: directory.path });
     const path = '/home/agent/ownership.json';
-    await sprite.filesystem().mkdir('/home/agent', { recursive: true });
+    await sprite.files.mkdir('/home/agent', { recursive: true });
     for (const record of [
       null,
       { schema: 2, fields: {} },
@@ -33,7 +33,7 @@ describe('fn:readOwnershipRecord', () => {
       },
       { schema: 1, fields: { value: { previousPresent: false } } },
     ]) {
-      await sprite.filesystem().writeJSON(path, record);
+      await sprite.files.writeJSON(path, record);
 
       await expect(
         readOwnershipRecord(guestOf(sprite), path, ['value']),
@@ -42,7 +42,7 @@ describe('fn:readOwnershipRecord', () => {
         JSON.parse(await readFile(join(directory.path, path), 'utf8')),
       ).toEqual(record);
     }
-    await sprite.filesystem().writeFile(path, '{private-body');
+    await sprite.files.writeFile(path, '{private-body');
     await expect(
       readOwnershipRecord(guestOf(sprite), path, ['value']),
     ).rejects.toEqual(
@@ -63,7 +63,7 @@ describe('fn:readOwnershipRecord', () => {
       join(tmpdir(), 'open-agent-ownership-cleanup-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const path = '/home/agent/ownership.json';
     await filesystem.mkdir('/home/agent', { recursive: true });
     await filesystem.writeFile('/home/agent/user.json', 'retained');
@@ -83,7 +83,7 @@ describe('fn:restoreOwnedFile', () => {
       join(tmpdir(), 'open-agent-owned-file-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/home/agent/.codex', { recursive: true });
     const previousPath = '/home/agent/.codex/previous-token';
     const newPath = '/home/agent/.codex/new-token';
@@ -107,11 +107,12 @@ describe('fn:restoreOwnedFile', () => {
       0o600,
     );
     expect(await filesystem.exists(newPath)).toBe(false);
-    expect(vi.mocked(sprite.execFileHTTP).mock.calls).toHaveLength(1);
+    const { calls } = vi.mocked(sprite.exec).mock;
     expect(
-      vi
-        .mocked(sprite.execFile)
-        .mock.calls.some(([, args]) => args?.includes('remove')),
-    ).toBe(true);
+      calls
+        .filter(([, , options]) => options?.input !== undefined)
+        .map(([, , options]) => options?.input),
+    ).toEqual(['prior']);
+    expect(calls.some(([, args]) => args?.includes('remove'))).toBe(true);
   });
 });

@@ -19,11 +19,9 @@ import {
   workstationOf,
 } from '../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
-
 import type { SetupContext } from '#application/setup/context';
 
-import type { GuestExecute } from '../../mocks/sprites';
+import type { FilesystemSprite, GuestExecute } from '../../mocks/sprites';
 
 // setup's root session is a framed guest shell only the live specs open
 vi.mock(
@@ -43,7 +41,7 @@ vi.mock(
 );
 
 function setupContext(
-  sprite: Sprite,
+  sprite: FilesystemSprite,
   options: SetupContext['options'],
 ): Omit<SetupContext, 'interaction'> {
   return {
@@ -83,7 +81,7 @@ describe('fn:setupTools consent', () => {
     expect(observed.matchedSteps, observed.output).toBe(3);
     expect(observed.result).toEqual({ tools: 'unchanged' });
     expect(context.mutation.started).toBe(false);
-    expect(sprite.execFile).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
   });
 
   it('should apply the selected guest update under --yes', async () => {
@@ -114,12 +112,13 @@ describe('fn:setupTools consent', () => {
     expect(observed.result).toEqual({ tools: 'updated' });
     expect(context.mutation.started).toBe(true);
     // the update gate upgrades every recorded tool once the plan has run
-    expect(execute).toHaveBeenCalledWith(
+    expect(
+      execute.mock.calls.map(([file, args]) => [file, args]),
+    ).toContainEqual([
       '/usr/bin/sudo',
       ['-n', '-E', '--', UPDATE_GATE_ASSET.installAs, '--force'],
-      expect.anything(),
-    );
-    expect(await sprite.filesystem().exists(ENVIRONMENT_PATH)).toBe(true);
+    ]);
+    expect(await sprite.files.exists(ENVIRONMENT_PATH)).toBe(true);
   });
 });
 
@@ -153,7 +152,7 @@ describe('fn:setupPlugins removal consent', () => {
     expect(observed.matchedSteps, observed.output).toBe(7);
     expect(observed.result.plugins.claude).toBe('preserved');
     expect(context.mutation.started).toBe(false);
-    expect(sprite.execFile).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
   });
 
   it('should apply an explicitly selected removal under --yes', async () => {
@@ -163,7 +162,7 @@ describe('fn:setupPlugins removal consent', () => {
     await mkdir(join(directory.path, 'opt/open-agent'), { recursive: true });
     const sprite = createFilesystemSprite({
       root: directory.path,
-      execute: vi.fn<Sprite['execFile']>(async (_file, args = []) => ({
+      execute: vi.fn<GuestExecute>(async (_file, args = []) => ({
         stdout:
           args.includes('marketplace') && args.includes('list')
             ? '[{"name":"old-market","repo":"old-market"}]'
@@ -200,7 +199,7 @@ describe('fn:setupPlugins removal consent', () => {
     expect(context.mutation.started).toBe(true);
     expect(
       vi
-        .mocked(sprite.execFile)
+        .mocked(sprite.exec)
         .mock.calls.some(([, args]) => args?.includes('old-market')),
     ).toBe(true);
   });

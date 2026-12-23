@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import {
   access,
   chmod,
@@ -8,19 +9,16 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
-import {
-  ServiceLogStream,
-  Sprite,
-  SpriteCommand,
-  SpriteFilesystem,
-  SpritesClient,
-} from '@fly/sprites';
 import { vi } from 'vitest';
 
 import { SpriteProvider } from '#adapters/drivers/providers/sprite';
 import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
+import { SpritesApiFault } from '#adapters/drivers/providers/sprite/failures';
 import { toRecord } from '#adapters/drivers/providers/sprite/records';
 import { sessionGuest } from '#adapters/guest/platform/session/channel';
 import { HOMEBREW_GH } from '#adapters/guest/tools/accounts';
@@ -29,14 +27,17 @@ import { registry } from '#composition/registry';
 import { dependencies } from './dependencies';
 import { standInSession } from './session';
 
-import type {
-  ExecResult,
-  HTTPExecOptions,
-  ServiceWithState,
-} from '@fly/sprites';
+import type { Mock } from 'vitest';
 
+import type { ExecOutcome } from '#adapters/drivers/providers/sprite/command';
+import type { SpriteServiceStatus } from '#adapters/drivers/providers/sprite/service-wire';
+import type { SpriteRecord } from '#adapters/drivers/providers/sprite/wire';
 import type { SessionGuest } from '#adapters/guest/platform/session/channel';
 import type { ProviderDriver } from '#application/ports/drivers';
+import type {
+  GuestExecResult,
+  GuestProcess,
+} from '#application/ports/guest-channel';
 import type { SetupSession } from '#application/ports/session';
 import type { WorkstationRecord } from '#domain/workstation';
 
@@ -45,14 +46,66 @@ const restorableServices = Object.values(registry.agents).map(
   ({ service }) => service.name,
 );
 
-/** runs one guest command through the SDK, with its input when it has one */
+/** what a guest command carries besides its program and arguments */
+export interface GuestExecOptions {
+  /** standard input written before it closes */
+  input?: string | Uint8Array;
+  /** environment variables */
+  env?: Readonly<Record<string, string>>;
+}
+
+/** runs one guest command, with its input when it has one */
 export type GuestExecute = (
   file: string,
   args?: string[],
-  options?: HTTPExecOptions,
-) => Promise<ExecResult>;
+  options?: GuestExecOptions,
+) => Promise<GuestExecResult>;
 
-/** inputs for a Sprite SDK boundary backed by an isolated local filesystem */
+/** the guest filesystem below a spec's root, to seed and read its guest */
+export interface GuestFiles {
+  /** tells whether a guest path exists */
+  exists: (path: string) => Promise<boolean>;
+  /** reads a guest file */
+  readFile: {
+    (path: string, encoding: 'utf8'): Promise<string>;
+    (path: string): Promise<Buffer>;
+  };
+  /** reads a guest file as JSON */
+  readJSON: <T = unknown>(path: string) => Promise<T>;
+  /** writes a guest file, making the directories above it */
+  writeFile: (
+    path: string,
+    contents: string | Buffer,
+    options?: { mode?: number },
+  ) => Promise<void>;
+  /** writes a value as JSON */
+  writeJSON: (path: string, value: unknown) => Promise<void>;
+  /** makes a guest directory */
+  mkdir: (
+    path: string,
+    options?: { recursive?: boolean; mode?: number },
+  ) => Promise<void>;
+  /** removes a guest path */
+  rm: (
+    path: string,
+    options?: { recursive?: boolean; force?: boolean },
+  ) => Promise<void>;
+}
+
+/** a Sprite the Sprites client answers from an isolated local filesystem */
+export interface FilesystemSprite extends SpriteRecord {
+  /** the client this Sprite's exec and service calls go through */
+  api: SpritesApi;
+  /** the guest filesystem, to seed and read a spec's guest */
+  files: GuestFiles;
+  /** every command the Sprite ran, plain or in a session */
+  exec: GuestExecuteMock;
+}
+
+/** a recorded guest command runner */
+export type GuestExecuteMock = Mock<GuestExecute>;
+
+/** inputs for a Sprite backed by an isolated local filesystem */
 export interface FilesystemSpriteParams {
   root: string;
   /** the workstation's name, `temporary` unless given */
@@ -61,16 +114,18 @@ export interface FilesystemSpriteParams {
   execute?: GuestExecute;
 }
 
-/** one observed SDK native command response in execution order */
+/** one observed native command response in execution order */
 export interface NativeCommandResponse {
   argv: string[];
-  result: ExecResult;
+  result: GuestExecResult;
 }
 
 /** privilege program every guest command runs behind */
 const SUDO = '/usr/bin/sudo';
 /** program a command runs behind to drop to an account */
 const RUNUSER = '/usr/sbin/runuser';
+/** the command the service control runs to wake the Sprite */
+const WAKE_PROGRAM = '/bin/true';
 /** name the root write program runs under */
 const WRITE_NAME = 'oa-write';
 /** name a plan's file step runs its check and install under */
@@ -93,119 +148,168 @@ const OCTAL = 8;
 const PRIVATE_DIRECTORY_MODE = 0o700;
 /** mode the home files program writes a file with */
 const PRIVATE_FILE_MODE = 0o600;
+/** status the API answers for a service it does not hold */
+const NOT_FOUND_STATUS = 404;
 
-const channels = new WeakMap<Sprite, SpriteGuestChannel>();
+const channels = new WeakMap<FilesystemSprite, SpriteGuestChannel>();
+/** the latest stand-in for each Sprite name, which every client reaches */
+const standIns = new Map<string, FilesystemSprite>();
+/** the services each held Sprite name has */
+const heldServices = new Map<string, Map<string, SpriteServiceStatus>>();
 
 /**
- * presents an SDK mock through the Sprite driver's guest channel, reusing one
- * channel per Sprite so every caller acts on the same target
- * @param sprite SDK mock
- * @returns the driver channel bound to the mock
+ * presents a Sprite stand-in through the Sprite driver's guest channel,
+ * reusing one channel per Sprite so every caller acts on the same target
+ * @param sprite Sprite stand-in
+ * @returns the driver channel bound to the stand-in
  */
-export function guestOf(sprite: Sprite): SpriteGuestChannel {
+export function guestOf(sprite: FilesystemSprite): SpriteGuestChannel {
   const existing = channels.get(sprite);
   if (existing) {
     return existing;
   }
-  const channel = new SpriteGuestChannel({ sprite, restorableServices });
+  const channel = new SpriteGuestChannel({
+    api: sprite.api,
+    sprite: sprite.name,
+    restorableServices,
+  });
   channels.set(sprite, channel);
 
   return channel;
 }
 
 /**
- * presents an SDK mock through a setup session's guest channel, whose
- * commands, and the secrets they take as input, reach the mock's exec
- * @param sprite SDK mock
- * @returns the session channel over the mock's driver channel
+ * presents a Sprite stand-in through a setup session's guest channel, whose
+ * commands, and the secrets they take as input, reach the stand-in's exec
+ * @param sprite Sprite stand-in
+ * @returns the session channel over the stand-in's driver channel
  */
-export function sessionGuestOf(sprite: Sprite): SessionGuest {
+export function sessionGuestOf(sprite: FilesystemSprite): SessionGuest {
   const channel = guestOf(sprite);
 
   return sessionGuest(standInSession(channel), channel, channel.services);
 }
 
 /**
- * answers the Sprite service-registry endpoint from the SDK mock's
- * listServices, so one mock drives both the registry read and the SDK
- * mutations; any other request fails instead of reaching the network
- * @param sprite SDK mock whose listServices supplies the registry
+ * keeps the Sprite's services in memory: a defined service runs once
+ * started, a stopped one stops, a deleted one is gone; any Sprites client
+ * reaches them by the Sprite's name
+ * @param sprite Sprite stand-in
+ * @returns the services the stand-in holds, by name
  */
-export function serveServiceRegistry(sprite: Sprite): void {
-  const registry = `${sprite.client.baseURL}/v1/sprites/${encodeURIComponent(sprite.name)}/services`;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn<typeof fetch>(async (input) => {
-      const url = input instanceof Request ? input.url : input.toString();
-      if (url !== registry) {
-        throw new Error(`Unexpected network request: ${url}`);
-      }
-
-      return Response.json(await sprite.listServices());
-    }),
+export function holdServices(
+  sprite: FilesystemSprite,
+): Map<string, SpriteServiceStatus> {
+  const services = new Map<string, SpriteServiceStatus>();
+  heldServices.set(sprite.name, services);
+  const { prototype } = SpritesApi;
+  vi.spyOn(prototype, 'listServices').mockImplementation(async (name) =>
+    Object.fromEntries(servicesOf(name)),
   );
-}
-
-/**
- * keeps the SDK mock's services in memory: a created service runs at once,
- * a deleted one is gone, and the registry endpoint lists them
- * @param sprite SDK mock
- * @returns the services the mock holds, by name
- */
-export function holdServices(sprite: Sprite): Map<string, ServiceWithState> {
-  const services = new Map<string, ServiceWithState>();
-  vi.spyOn(sprite, 'listServices').mockImplementation(async () => [
-    ...services.values(),
-  ]);
-  vi.spyOn(sprite, 'getService').mockImplementation(async (name) => {
-    const service = services.get(name);
-    if (!service) {
-      throw new Error(`Service ${name} not found`);
-    }
-
-    return service;
-  });
-  vi.spyOn(sprite, 'createService').mockImplementation(
-    async (name, request) => {
-      services.set(name, {
-        name,
-        cmd: request.cmd,
-        args: request.args ?? [],
-        needs: request.needs ?? [],
-        state: { name, status: 'running' },
+  vi.spyOn(prototype, 'getService').mockImplementation(async (name, service) =>
+    heldService(name, service),
+  );
+  vi.spyOn(prototype, 'putService').mockImplementation(
+    async (name, service, definition) => {
+      const held = servicesOf(name);
+      held.set(service, {
+        ...definition,
+        runtime: held.get(service)?.runtime ?? { running: false },
       });
-
-      return new ServiceLogStream(
-        new Response('{"type":"complete","timestamp":0}\n'),
-      );
     },
   );
-  vi.spyOn(sprite, 'stopService').mockImplementation(async (name) => {
-    const service = services.get(name);
-    if (service) {
-      service.state = { name, status: 'stopped' };
-    }
-
-    return new ServiceLogStream(
-      new Response('{"type":"complete","timestamp":0}\n'),
-    );
-  });
-  vi.spyOn(sprite, 'deleteService').mockImplementation(async (name) => {
-    services.delete(name);
-  });
-  serveServiceRegistry(sprite);
+  vi.spyOn(prototype, 'controlService').mockImplementation(
+    async (name, service, action) => {
+      heldService(name, service).runtime = { running: action !== 'stop' };
+    },
+  );
+  vi.spyOn(prototype, 'deleteService').mockImplementation(
+    async (name, service) => {
+      servicesOf(name).delete(service);
+    },
+  );
 
   return services;
 }
 
 /**
- * presents an SDK client mock through the Sprite provider driver
- * @param client SDK client mock
- * @returns the driver bound to the mock client
+ * finds the services a Sprite stand-in holds
+ * @param name the Sprite
+ * @returns its services, by name
  */
-export function providerOf(client: SpritesClient): ProviderDriver {
+function servicesOf(name: string): Map<string, SpriteServiceStatus> {
+  const services = heldServices.get(name);
+  if (!services) {
+    throw new Error(`Unexpected Sprites service request for ${name}`);
+  }
+
+  return services;
+}
+
+/**
+ * finds one service a Sprite stand-in holds, refusing an absent one as the
+ * API does
+ * @param name the Sprite
+ * @param service which of its services to find
+ * @returns its definition and runtime
+ */
+function heldService(name: string, service: string): SpriteServiceStatus {
+  const found = servicesOf(name).get(service);
+  if (!found) {
+    throw new SpritesApiFault({
+      code: 'failed',
+      message: `Service ${service} not found`,
+      status: NOT_FOUND_STATUS,
+    });
+  }
+
+  return found;
+}
+
+/**
+ * describes a held service that runs
+ * @param argv the program and arguments it runs
+ * @param needs the services it needs
+ * @returns its definition and running state
+ */
+export function runningService(
+  argv: readonly string[],
+  needs: readonly string[] = [],
+): SpriteServiceStatus {
+  return { process: { argv }, needs, runtime: { running: true } };
+}
+
+/**
+ * lists the services a Sprite stand-in was asked to act on, in order
+ * @param sprite Sprite stand-in
+ * @param action stop, start, restart, or delete for a removal
+ * @returns each service's name
+ */
+export function servicesActedOn(
+  sprite: FilesystemSprite,
+  action: 'start' | 'stop' | 'restart' | 'delete',
+): string[] {
+  const { prototype } = SpritesApi;
+  const calls =
+    action === 'delete'
+      ? vi.mocked(prototype.deleteService).mock.calls
+      : vi
+          .mocked(prototype.controlService)
+          .mock.calls.filter(([, , acted]) => acted === action);
+
+  return calls
+    .filter(([name]) => name === sprite.name)
+    .map(([, service]) => service);
+}
+
+/**
+ * presents a Sprites client through the Sprite provider driver
+ * @param api Sprites client
+ * @returns the driver bound to the client
+ */
+export function providerOf(api: SpritesApi): ProviderDriver {
   return new SpriteProvider({
-    client,
+    api,
     sprites: new WeakMap(),
     channels: new Map(),
     restorableServices,
@@ -213,19 +317,20 @@ export function providerOf(client: SpritesClient): ProviderDriver {
 }
 
 /**
- * binds a provider to one SDK mock and returns the record it would have listed,
- * so provider calls on the record reach the mock without another lookup
- * @param sprite SDK mock
- * @returns the bound provider, the workstation record for the mock and its setup connection
+ * binds a provider to one Sprite stand-in and returns the record it would
+ * have listed, so provider calls on the record reach the stand-in without
+ * another lookup
+ * @param sprite Sprite stand-in
+ * @returns the bound provider, the workstation record for the stand-in and its setup connection
  */
-export function workstationOf(sprite: Sprite): {
+export function workstationOf(sprite: FilesystemSprite): {
   provider: ProviderDriver;
   workstation: WorkstationRecord;
   connection: SetupSession;
 } {
   const workstation = toRecord(sprite);
   const provider = new SpriteProvider({
-    client: sprite.client,
+    api: sprite.api,
     sprites: new WeakMap([[workstation, sprite]]),
     channels: new Map([[workstation.id, guestOf(sprite)]]),
     restorableServices,
@@ -242,120 +347,228 @@ export function workstationOf(sprite: Sprite): {
 }
 
 /**
- * creates an SDK boundary that performs real temporary-file operations: the
- * filesystem API reads, and seeds, below the root, and the guest file
- * programs setup runs through exec are carried out there too
- * @param params temporary root and optional native command response boundary
- * @returns Sprite whose filesystem paths are rooted in the temporary directory
+ * creates a Sprite whose client performs real temporary-file operations: the
+ * guest files a spec seeds live below the root, and the guest file programs
+ * and file checks setup runs through exec are carried out there too
+ * @param params temporary root and optional answer to every other command
+ * @returns Sprite whose guest paths are rooted in the temporary directory
  */
-export function createFilesystemSprite(params: FilesystemSpriteParams): Sprite {
+export function createFilesystemSprite(
+  params: FilesystemSpriteParams,
+): FilesystemSprite {
   const {
     root,
     name = 'temporary',
     execute = executeNativeConfiguration,
   } = params;
-  function readRootFile(path: string, encoding?: 'utf8'): Promise<string>;
-  function readRootFile(path: string, encoding?: null): Promise<Buffer>;
-  async function readRootFile(
-    path: string,
-    encoding?: 'utf8' | null,
-  ): Promise<string | Buffer> {
-    return encoding === 'utf8'
-      ? readFile(join(root, path), encoding)
-      : readFile(join(root, path));
-  }
-  const client = new SpritesClient('test-token');
-  const filesystem = Object.assign(new SpriteFilesystem(client, name), {
-    exists: vi.fn(async (path: string): Promise<boolean> => {
-      try {
-        await access(join(root, path));
+  const api = new SpritesApi('test-token');
+  const sprite: FilesystemSprite = {
+    id: '',
+    name,
+    status: 'running',
+    labels: [],
+    config: {},
+    api,
+    files: rootedFiles(root),
+    exec: vi.fn<GuestExecute>(async (file, args = [], options) => {
+      const command = guestCommand(file, args);
 
-        return true;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw error;
-        }
-
-        return false;
-      }
+      return (
+        (await emulateStartupRead(root, command)) ??
+        (await emulateGuestFiles(root, command, options?.input)) ??
+        (await emulateFileQuery(root, command)) ??
+        execute(file, args, options)
+      );
     }),
-    readFile: readRootFile,
-    // setup changes guest files only through exec; these seed a spec's guest
-    writeFile: async (
-      path: string,
-      contents: string | Buffer,
-      options?: { mode?: number },
-    ): Promise<void> => {
-      await mkdir(join(root, dirname(path)), { recursive: true });
-      await writeFile(join(root, path), contents, options);
-    },
-    mkdir: async (
-      path: string,
-      options?: { recursive?: boolean; mode?: number },
-    ): Promise<void> => {
-      await mkdir(join(root, path), options);
-    },
-    rm: async (
-      path: string,
-      options?: { recursive?: boolean; force?: boolean },
-    ): Promise<void> => {
-      await rm(join(root, path), options);
-    },
-  } satisfies Partial<SpriteFilesystem>);
-  const run: GuestExecute = async (file, args = [], options) =>
-    (await emulateStartupRead(root, guestCommand(file, args))) ??
-    (await emulateGuestFiles(root, guestCommand(file, args), options?.input)) ??
-    execute(file, args, options);
-
-  const sprite = Object.assign(new Sprite(name, client), {
-    filesystem: (): SpriteFilesystem => filesystem,
-    execFile: vi.fn<Sprite['execFile']>(async (file, args, options) =>
-      run(file, args, options),
-    ),
-    execFileHTTP: vi.fn<Sprite['execFileHTTP']>(async (file, args, options) =>
-      run(file, args, options),
-    ),
-    spawn: vi.fn<Sprite['spawn']>((file, args = []) =>
-      failedProcess(sprite, file, args),
-    ),
-  } satisfies Partial<Sprite>);
+  };
+  standIns.set(name, sprite);
+  routeToStandIns();
 
   return sprite;
 }
 
 /**
- * stands in for a guest process no spec reaches: the SDK command is never
- * started, so it opens no WebSocket, and it fails as a lost transport would
- * @param sprite SDK mock the process belongs to
- * @param file guest executable requested through the SDK
- * @param args guest argument array
- * @returns an unstarted SDK command that reports a transport error
+ * creates a Sprite stand-in for a spec that seeds no guest file, its guest
+ * root an absent temporary directory
+ * @param name what the Sprite is called, which routes API calls to it
+ * @param execute answers every command other than the guest file programs
+ * @returns the stand-in
  */
-function failedProcess(
-  sprite: Sprite,
-  file: string,
-  args: string[],
-): SpriteCommand {
-  const command = new SpriteCommand(sprite, file, args);
-  queueMicrotask(() =>
-    command.emit(
-      'error',
-      new Error(`Unexpected SDK spawn: ${file} ${args.join(' ')}`),
-    ),
-  );
-
-  return command;
+export function spriteNamed(
+  name: string,
+  execute?: GuestExecute,
+): FilesystemSprite {
+  return createFilesystemSprite({
+    root: join(tmpdir(), 'open-agent-unseeded-sprite'),
+    name,
+    ...(execute && { execute }),
+  });
 }
 
 /**
- * lists the guest files a Sprite mock's exec wrote, in order: root files the
- * write program replaced and home files the home files program wrote; every
- * write carries its contents as input, so it goes through the HTTP exec
- * @param sprite SDK mock from {@link createFilesystemSprite}
+ * finds the Sprite stand-in a request names
+ * @param name the Sprite
+ * @returns its stand-in
+ */
+function standInOf(name: string): FilesystemSprite {
+  const sprite = standIns.get(name);
+  if (!sprite) {
+    throw new Error(`Unexpected Sprites request for ${name}`);
+  }
+
+  return sprite;
+}
+
+/**
+ * runs a command on a Sprite stand-in through its exec as it is when the
+ * command runs, so a spec may replace it; the wake the service API needs
+ * succeeds at once
+ * @param name the Sprite
+ * @param argv program and arguments
+ * @param options input and environment
+ * @returns the command's outcome, never cut short
+ */
+async function outcomeOn(
+  name: string,
+  argv: readonly string[],
+  options?: GuestExecOptions,
+): Promise<ExecOutcome> {
+  const [file = '', ...args] = argv;
+  const result =
+    argv.length === 1 && file === WAKE_PROGRAM
+      ? succeeded()
+      : await standInOf(name).exec(file, args, options);
+
+  return { ...result, truncated: false };
+}
+
+/**
+ * answers, for every Sprites client, the exec, label, URL and policy
+ * requests that name a Sprite stand-in
+ */
+function routeToStandIns(): void {
+  const { prototype } = SpritesApi;
+  vi.spyOn(prototype, 'exec').mockImplementation(async (name, { argv }) =>
+    outcomeOn(name, argv),
+  );
+  vi.spyOn(prototype, 'execSession').mockImplementation(
+    async (name, { argv, env, stdin }) =>
+      outcomeOn(name, argv, {
+        ...(env && { env }),
+        ...(stdin !== undefined && { input: stdin }),
+      }),
+  );
+  vi.spyOn(prototype, 'spawn').mockImplementation((_name, { argv }) => {
+    throw new Error(`Unexpected Sprite spawn: ${argv.join(' ')}`);
+  });
+  vi.spyOn(prototype, 'getNetworkPolicy').mockResolvedValue({ rules: [] });
+  vi.spyOn(prototype, 'updateLabels').mockImplementation(async (name, labels) =>
+    Object.assign(standInOf(name), { labels }),
+  );
+  vi.spyOn(prototype, 'updateUrlSettings').mockImplementation(async (name) => {
+    standInOf(name);
+  });
+}
+
+/**
+ * presents a directory as a guest filesystem
+ * @param root directory standing for the guest filesystem
+ * @returns the guest file operations below the root
+ */
+function rootedFiles(root: string): GuestFiles {
+  function readRootFile(path: string, encoding: 'utf8'): Promise<string>;
+  function readRootFile(path: string): Promise<Buffer>;
+  async function readRootFile(
+    path: string,
+    encoding?: 'utf8',
+  ): Promise<string | Buffer> {
+    return encoding === 'utf8'
+      ? readFile(join(root, path), encoding)
+      : readFile(join(root, path));
+  }
+  const writeRootFile: GuestFiles['writeFile'] = async (
+    path,
+    contents,
+    options,
+  ) => {
+    await mkdir(join(root, dirname(path)), { recursive: true });
+    await writeFile(join(root, path), contents, options);
+  };
+
+  return {
+    exists: async (path) => pathExists(join(root, path)),
+    readFile: readRootFile,
+    readJSON: async <T>(path: string): Promise<T> =>
+      JSON.parse(await readRootFile(path, 'utf8')) as T,
+    writeFile: writeRootFile,
+    writeJSON: async (path, value) =>
+      writeRootFile(path, JSON.stringify(value)),
+    mkdir: async (path, options) => {
+      await mkdir(join(root, path), options);
+    },
+    rm: async (path, options) => {
+      await rm(join(root, path), options);
+    },
+  };
+}
+
+/**
+ * tells whether a local path exists
+ * @param path local path
+ * @returns true when it exists
+ */
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
+
+    return false;
+  }
+}
+
+/**
+ * carries out the channel's own file checks below the root: `test -e` and
+ * `cat --`
+ * @param root directory standing for the guest filesystem
+ * @param command the guest command with its privilege prefix stripped
+ * @returns the check's outcome, or nothing when the command is another
+ */
+async function emulateFileQuery(
+  root: string,
+  command: readonly string[],
+): Promise<GuestExecResult | undefined> {
+  const [program, flag, path = ''] = command;
+  if (program === '/usr/bin/test' && flag === '-e') {
+    return (await pathExists(join(root, path))) ? succeeded() : notInPlace();
+  }
+  if (program === '/bin/cat' && flag === '--') {
+    try {
+      return succeeded(await readFile(join(root, path), 'utf8'));
+    } catch {
+      return {
+        stdout: '',
+        stderr: `cat: ${path}: No such file or directory\n`,
+        exitCode: 1,
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * lists the guest files a Sprite stand-in's exec wrote, in order: root files
+ * the write program replaced and home files the home files program wrote
+ * @param sprite Sprite stand-in from {@link createFilesystemSprite}
  * @returns each written guest path
  */
-export function writtenPaths(sprite: Sprite): string[] {
-  return vi.mocked(sprite.execFileHTTP).mock.calls.flatMap(([file, args]) => {
+export function writtenPaths(sprite: FilesystemSprite): string[] {
+  return sprite.exec.mock.calls.flatMap(([file, args]) => {
     const command = guestCommand(file, args);
     const [rootPath] = programArguments(command, WRITE_NAME) ?? [];
     const [operation, , homePath] =
@@ -365,10 +578,9 @@ export function writtenPaths(sprite: Sprite): string[] {
     return path ?? [];
   });
 }
-
 /**
  * strips the privilege and account prefixes a guest command runs behind
- * @param file guest executable requested through the SDK
+ * @param file guest executable the command runs
  * @param args guest argument array
  * @returns the program and its arguments
  */
@@ -410,8 +622,8 @@ function programArguments(
 async function emulateGuestFiles(
   root: string,
   command: readonly string[],
-  input: string | Buffer | undefined,
-): Promise<ExecResult | undefined> {
+  input: string | Uint8Array | undefined,
+): Promise<GuestExecResult | undefined> {
   const [writePath, writeMode] = programArguments(command, WRITE_NAME) ?? [];
   const home = programArguments(command, HOME_FILES_NAME);
   const [releasePath] = programArguments(command, RELEASE_NAME) ?? [];
@@ -460,7 +672,7 @@ async function emulateGuestFiles(
 async function emulateStartupRead(
   root: string,
   command: readonly string[],
-): Promise<ExecResult | undefined> {
+): Promise<GuestExecResult | undefined> {
   const [path] = programArguments(command, STARTUP_READ_NAME) ?? [];
 
   if (path === undefined) {
@@ -491,7 +703,7 @@ async function emulateStartupRead(
 async function emulateFileStep(
   root: string,
   step: { install: boolean; path: string; mode: number; contents: string },
-): Promise<ExecResult> {
+): Promise<GuestExecResult> {
   const target = join(root, step.path);
   if (step.install) {
     await mkdir(dirname(target), { recursive: true });
@@ -525,8 +737,8 @@ async function emulateFileStep(
 async function emulateHomeFile(
   root: string,
   home: readonly string[],
-  input: string | Buffer | undefined,
-): Promise<ExecResult> {
+  input: string | Uint8Array | undefined,
+): Promise<GuestExecResult> {
   const [operation, , path = ''] = home;
   const target = join(root, path);
   switch (operation) {
@@ -560,7 +772,7 @@ async function emulateHomeFile(
  * @param stdout what it printed
  * @returns a zero exit with the output
  */
-function succeeded(stdout = ''): ExecResult {
+function succeeded(stdout = ''): GuestExecResult {
   return { stdout, stderr: '', exitCode: 0 };
 }
 
@@ -569,7 +781,7 @@ function succeeded(stdout = ''): ExecResult {
  * @param reason why it refused
  * @returns a failed exit naming the reason
  */
-function refused(reason: string): ExecResult {
+function refused(reason: string): GuestExecResult {
   return { stdout: '', stderr: `home files: ${reason}\n`, exitCode: 1 };
 }
 
@@ -577,21 +789,21 @@ function refused(reason: string): ExecResult {
  * builds the silent failure a file step's check exits with
  * @returns a check that found the file not in place
  */
-function notInPlace(): ExecResult {
+function notInPlace(): GuestExecResult {
   return { stdout: '', stderr: '', exitCode: 1 };
 }
 
 /**
- * supplies canned SDK results for a bounded sequence of native harness calls
+ * supplies canned results for a bounded sequence of native harness calls
  * @param responses observed command arguments and native results
- * @returns typed SDK execution spy with numeric-account responses
+ * @returns recorded command runner with numeric-account responses
  */
 export function createNativeCommandExecutor(
   responses: readonly NativeCommandResponse[],
-): Sprite['execFile'] {
+): GuestExecuteMock {
   const pending = [...responses];
 
-  return vi.fn<Sprite['execFile']>(async (file, args = []) => {
+  return vi.fn<GuestExecute>(async (file, args = []) => {
     const harnessIndex = args.findIndex((argument) =>
       ['claude', 'codex', 'git', 'jj', HOMEBREW_GH].includes(argument),
     );
@@ -599,7 +811,7 @@ export function createNativeCommandExecutor(
       const expected = pending.shift();
       const argv = args.slice(harnessIndex);
       if (!expected || JSON.stringify(argv) !== JSON.stringify(expected.argv)) {
-        throw new Error(`Unexpected SDK native command: ${argv.join(' ')}`);
+        throw new Error(`Unexpected native command: ${argv.join(' ')}`);
       }
 
       return expected.result;
@@ -611,14 +823,14 @@ export function createNativeCommandExecutor(
 
 /**
  * supplies the numeric guest account identities native configuration reads
- * @param file guest executable requested through the SDK
+ * @param file guest executable the command runs
  * @param args guest argument array
  * @returns numeric guest account identity
  */
 export async function executeNativeConfiguration(
   file: string,
   args: string[] = [],
-): Promise<ExecResult> {
+): Promise<GuestExecResult> {
   const [program, flag, account] = args.slice(-3);
   if (
     file === SUDO &&
@@ -628,5 +840,28 @@ export async function executeNativeConfiguration(
   ) {
     return succeeded(account === 'sprite' ? '1001\n' : '1000\n');
   }
-  throw new Error(`Unexpected SDK command: ${file} ${args.join(' ')}`);
+  throw new Error(`Unexpected guest command: ${file} ${args.join(' ')}`);
+}
+
+/**
+ * stands in for a guest process whose exec session fails to open, as a lost
+ * transport would: it reports the failure once observed, and killing it
+ * reports its exit
+ * @returns the failing process
+ */
+export function failedGuestProcess(): GuestProcess {
+  const events = new EventEmitter();
+  const process = Object.assign(events, {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: (): void => {
+      events.emit('exit', 1);
+    },
+  });
+  queueMicrotask(() =>
+    process.emit('error', new Error('The exec session failed to open')),
+  );
+
+  return process;
 }

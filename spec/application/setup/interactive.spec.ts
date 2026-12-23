@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { parse } from 'smol-toml';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -35,9 +35,9 @@ import {
   writtenPaths,
 } from '../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
-
 import type { SetupContext } from '#application/setup/context';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 // setup's root session is a framed guest shell only the live specs open
 vi.mock(
@@ -56,10 +56,11 @@ const PROFILE = profileWith({
  * records the environment of a set-up workstation
  * @param sprite sprite of the workstation
  */
-async function recordEnvironment(sprite: Sprite): Promise<void> {
-  await sprite
-    .filesystem()
-    .writeFile(ENVIRONMENT_PATH, JSON.stringify(environmentOf(PROFILE)));
+async function recordEnvironment(sprite: FilesystemSprite): Promise<void> {
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(PROFILE)),
+  );
 }
 
 describe('scoped setup', () => {
@@ -68,7 +69,7 @@ describe('scoped setup', () => {
     try {
       const sprite = createFilesystemSprite({ root });
       await recordEnvironment(sprite);
-      await sprite.filesystem().writeFile(
+      await sprite.files.writeFile(
         UPDATE_STATUS_PATH,
         JSON.stringify({
           finishedAt: '2026-10-01T00:00:00Z',
@@ -144,7 +145,7 @@ describe('scoped setup', () => {
     try {
       const sprite = Object.assign(createFilesystemSprite({ root }), {
         id: 'sprite-temporary',
-        organizationName: 'test',
+        organization: 'test',
         // set up by this release, so a section run leaves its labels as they are
         labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
           setup: 'ready',
@@ -152,7 +153,7 @@ describe('scoped setup', () => {
           version: OPEN_AGENT_VERSION,
         }),
       });
-      const client = new SpritesClient('test-token');
+      const client = new SpritesApi('test-token');
       vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
       await recordEnvironment(sprite);
       const observed = await driveInk(
@@ -273,7 +274,7 @@ describe('scoped setup', () => {
     try {
       const sprite = Object.assign(createFilesystemSprite({ root }), {
         id: 'sprite-temporary',
-        organizationName: 'test',
+        organization: 'test',
         // set up by this release, so a section run leaves its labels as they are
         labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
           setup: 'ready',
@@ -281,7 +282,7 @@ describe('scoped setup', () => {
           version: OPEN_AGENT_VERSION,
         }),
       });
-      const client = new SpritesClient('test-token');
+      const client = new SpritesApi('test-token');
       vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
       await recordEnvironment(sprite);
 

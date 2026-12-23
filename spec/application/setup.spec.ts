@@ -2,9 +2,9 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -23,12 +23,13 @@ import {
   createFilesystemSprite,
   holdServices,
   providerOf,
+  runningService,
 } from '../mocks/sprites';
-
-import type { Sprite } from '@fly/sprites';
 
 import type { ProviderDriver } from '#application/ports/drivers';
 import type { Interaction } from '#application/ports/interaction';
+
+import type { FilesystemSprite } from '../mocks/sprites';
 
 // A setup section's root session is the framed guest shell represented by the stand-in.
 vi.mock(
@@ -57,7 +58,7 @@ async function managedWorkstation(
   root: string,
   environment: object = environmentOf(DISABLED_NETWORK_PROFILE),
 ): Promise<{
-  sprite: Sprite;
+  sprite: FilesystemSprite;
   provider: ReturnType<typeof providerOf>;
 }> {
   const sprite = Object.assign(
@@ -67,7 +68,7 @@ async function managedWorkstation(
     }),
     {
       id: 'sprite-setup-sections',
-      organizationName: 'test',
+      organization: 'test',
       labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
         setup: 'ready',
         profile: summarizeProfile(DISABLED_NETWORK_PROFILE),
@@ -75,45 +76,28 @@ async function managedWorkstation(
       }),
     },
   );
-  const client = new SpritesClient('test-token');
+  const client = new SpritesApi('test-token');
   vi.spyOn(client, 'getSprite').mockImplementation(async () => sprite);
-  vi.spyOn(sprite, 'update').mockImplementation(async (options) =>
-    Object.assign(sprite, options),
-  );
-  vi.spyOn(sprite, 'updateURLSettings').mockResolvedValue(undefined);
   const agentName =
     registry.agents[DISABLED_NETWORK_PROFILE.agent].service.name;
-  holdServices(sprite).set(agentName, {
-    name: agentName,
-    cmd: '/bin/true',
-    args: [],
-    needs: [],
-    state: { name: agentName, status: 'running' },
-  });
-  await sprite
-    .filesystem()
-    .writeFile(ENVIRONMENT_PATH, JSON.stringify(environment));
+  holdServices(sprite).set(agentName, runningService(['/bin/true']));
+  await sprite.files.writeFile(ENVIRONMENT_PATH, JSON.stringify(environment));
 
   return { sprite, provider: providerOf(client) };
 }
 
 /**
- * makes the stand-in Sprite's provider take the place of one whose host grows
- * storage on request, to 500 GB, to exactly the size asked for
+ * makes the stand-in Sprite's provider grow its storage to exactly the size
+ * asked for, without reaching the Sprites API; the Sprite declares growth on
+ * request that restarts it, so a run must consent to the restart
  * @param provider the stand-in's provider
- * @returns the same provider, now growable
+ * @returns the same provider, its growth stubbed
  */
 function growableProvider(
   provider: ReturnType<typeof providerOf>,
 ): ReturnType<typeof providerOf> &
   Required<Pick<ProviderDriver, 'extendStorage'>> {
-  const { capabilities } = provider;
-
   return Object.assign(provider, {
-    capabilities: {
-      ...capabilities,
-      storage: { ...capabilities.storage, hostExtend: true, maxGb: 500 },
-    },
     extendStorage: vi.fn<NonNullable<ProviderDriver['extendStorage']>>(
       async (_, sizeGb) => ({ sizeGb, needsRestart: false }),
     ),
@@ -230,7 +214,12 @@ describe('fn:setupWorkstation', () => {
       request: {
         command: 'setup',
         machine: sprite.name,
-        options: { section: 'system', nonInteractive: true, storage: 200 },
+        options: {
+          section: 'system',
+          nonInteractive: true,
+          yes: true,
+          storage: 200,
+        },
       },
       provider: growable,
     });
@@ -271,12 +260,17 @@ describe('fn:setupWorkstation', () => {
         request: {
           command: 'setup',
           machine: sprite.name,
-          options: { section: 'system', nonInteractive: true, storage },
+          options: {
+            section: 'system',
+            nonInteractive: true,
+            yes: true,
+            storage,
+          },
         },
         provider: growableProvider(provider),
       });
       const recorded: unknown = JSON.parse(
-        await sprite.filesystem().readFile(ENVIRONMENT_PATH, 'utf8'),
+        await sprite.files.readFile(ENVIRONMENT_PATH, 'utf8'),
       );
 
       expect(result).toMatchObject({
@@ -291,8 +285,17 @@ describe('fn:setupWorkstation', () => {
 
   it('should refuse --storage on a provider that cannot grow its storage before any prompt, provider call or guest connection', async () => {
     const called: PropertyKey[] = [];
+    // every registered provider grows its storage, so this one declares a fixed disk
+    const { capabilities } = registry.providers.sprite;
+    const fixed = {
+      ...capabilities,
+      storage: { ...capabilities.storage, hostExtend: false },
+    };
     const provider = new Proxy(registry.providers.sprite, {
       get: (target, key, receiver) => {
+        if (key === 'capabilities') {
+          return fixed;
+        }
         const value: unknown = Reflect.get(target, key, receiver);
         if (typeof value === 'function') {
           called.push(key);
@@ -376,6 +379,6 @@ describe('fn:setupWorkstation', () => {
         setupIncomplete: true,
       },
     });
-    expect(vi.mocked(sprite.updateURLSettings)).not.toHaveBeenCalled();
+    expect(vi.mocked(sprite.api.updateUrlSettings)).not.toHaveBeenCalled();
   });
 });

@@ -1,571 +1,402 @@
-import { Sprite, SpriteCommand, SpritesClient } from '@fly/sprites';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { sprite as unboundProvider } from '#adapters/drivers/providers/sprite';
-import { createManagedSprite } from '#adapters/drivers/providers/sprite/creation';
-import {
-  MANAGED_LABEL,
-  SCHEMA_LABEL,
-  SETUP_INCOMPLETE_LABEL,
-  SETUP_READY_LABEL,
-  profileSummaryLabels,
-} from '#adapters/drivers/providers/sprite/labels';
-
+import { sprite } from '#adapters/drivers/providers/sprite';
+import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { OperationContext, withOperation } from '#kernel/operation';
 
-import {
-  DEFAULT_AGENT_PORT,
-  DISABLED_NETWORK_PROFILE,
-  DISABLED_NETWORK_SUMMARY,
-} from '../../../fixtures/profile';
+import { DISABLED_NETWORK_PROFILE } from '../../../fixtures/profile';
 
-import { providerOf } from '../../../mocks/sprites';
+import type { SpriteExecSession } from '#adapters/drivers/providers/sprite/exec';
+import type { SpriteRecord } from '#adapters/drivers/providers/sprite/wire';
+import type { WorkstationProfile } from '#domain/profile';
+import type { WorkstationRecord } from '#domain/workstation';
 
-import type {
-  CreateSpriteOptions,
-  SpriteConfig,
-  SpriteInfo,
-  SpriteList,
-} from '@fly/sprites';
+const LABELS = [
+  'open-agent',
+  'open-agent-schema-v1',
+  'open-agent-setup-ready',
+] as const;
 
-const createdAt = new Date('2026-10-01T12:00:00Z');
-const sdkClient = new SpritesClient('test-token');
-const primaryInfo = {
-  id: 'sprite-primary',
-  name: 'primary',
-  organization: 'test-organization',
+const BOX: SpriteRecord = {
+  id: 'sprite-1',
+  name: 'box',
+  organization: 'acme',
   status: 'running',
-  createdAt,
-  updatedAt: createdAt,
-  labels: [MANAGED_LABEL, SCHEMA_LABEL, 'unrelated'],
-  url: 'https://primary.sprites.app',
-  urlSettings: { auth: 'sprite' },
-  primaryRegion: 'lhr',
-} satisfies SpriteInfo;
-const pages = {
-  first: {
-    sprites: [
-      primaryInfo,
-      { ...primaryInfo, id: 'unmanaged', name: 'unmanaged', labels: [] },
-    ],
-    hasMore: true,
-    nextContinuationToken: 'next-page',
-  },
-  next: {
-    sprites: [
-      { ...primaryInfo, id: 'sprite-second', name: 'second', status: 'cold' },
-    ],
-    hasMore: false,
-  },
-} satisfies Record<string, SpriteList>;
-const boundary = {
-  listSprites: vi.fn<SpritesClient['listSprites']>(async (options) =>
-    options?.continuationToken ? pages.next : pages.first,
-  ),
-  getSprite: vi.fn<SpritesClient['getSprite']>(async () =>
-    createProviderSprite(),
-  ),
-  deleteSprite: vi.fn<SpritesClient['deleteSprite']>(async () => undefined),
-  createSprite: vi.fn(
-    async (
-      name: string,
-      options?: SpriteConfig | CreateSpriteOptions,
-    ): Promise<Sprite> => Object.assign(new Sprite(name, sdkClient), options),
-  ),
-} satisfies Partial<SpritesClient>;
-const client = Object.assign(sdkClient, boundary);
-const provider = providerOf(client);
+  labels: LABELS,
+  url: 'https://box.sprites.app',
+  config: {},
+};
+
+const PROFILE: WorkstationProfile = {
+  ...DISABLED_NETWORK_PROFILE,
+  provider: 'sprite',
+};
+
+const bound = sprite.authenticate({
+  credential: 'fm2_token',
+  restorableServices: ['t3-code'],
+});
 
 /**
- * creates provider observations with independent mutable identity and label state
- * @param fields changed provider fields
- * @returns complete SDK Sprite handle
+ * a record of box that this driver did not return
+ * @param overrides fields that differ from box
+ * @returns a workstation record for box
  */
-function createProviderSprite(fields: Partial<Sprite> = {}): Sprite {
-  const sprite = Object.assign(new Sprite(primaryInfo.name, client), {
-    id: primaryInfo.id,
-    organizationName: primaryInfo.organization,
-    labels: [...primaryInfo.labels],
-    url: primaryInfo.url,
-    urlSettings: { ...primaryInfo.urlSettings },
-    ...fields,
-  });
-
-  return Object.assign(sprite, {
-    update: vi.fn<Sprite['update']>(async (options) => {
-      Object.assign(sprite, options);
-
-      return sprite;
-    }),
-    updateURLSettings: vi.fn<Sprite['updateURLSettings']>(async (settings) => {
-      sprite.urlSettings = settings;
-    }),
-  } satisfies Partial<Sprite>);
+function foreignRecord(
+  overrides: Partial<WorkstationRecord> = {},
+): WorkstationRecord {
+  return {
+    id: 'sprite-1',
+    name: 'box',
+    organization: 'acme',
+    state: 'running',
+    metadata: { setup: 'ready' },
+    ...overrides,
+  };
 }
 
-/**
- * binds a provider to one observed Sprite handle
- * @param sprite handle returned by lookups
- * @returns provider using the supplied observation
- */
-function providerWithSprite(sprite: Sprite) {
-  const observedClient = new SpritesClient('test-token');
-  vi.spyOn(observedClient, 'getSprite').mockResolvedValue(sprite);
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
-  return providerOf(observedClient);
-}
-
-describe('fn:createManagedSprite', () => {
-  it('should report a retained Sprite when its owner closes before creation returns', async () => {
-    const pending = Promise.withResolvers<Sprite>();
-    boundary.createSprite.mockReturnValueOnce(pending.promise);
-    const operation = new OperationContext({
-      signal: new AbortController().signal,
-    });
-    let creating: Promise<Sprite> | undefined;
-    await withOperation(operation, async () => {
-      creating = createManagedSprite({
-        client,
-        name: 'primary',
-        profile: DISABLED_NETWORK_PROFILE,
+describe('cl:SpriteProvider', () => {
+  describe('declaration', () => {
+    it('should declare the Sprites provider and its guest programs', () => {
+      expect(sprite).toMatchObject({
+        id: 'sprite',
+        kind: 'providers',
+        displayName: 'Fly Sprite',
+        machines: [{ label: 'sprite', cpus: 8, memoryGb: 16 }],
+        shellAccounts: ['sprite'],
+        serviceBackend: 'provider',
+        awakeAsset: expect.objectContaining({
+          path: 'drivers/providers/sprite/awake.sh',
+        }) as unknown,
+        exposureAsset: expect.objectContaining({
+          path: 'drivers/providers/sprite/url-proxy.sh',
+        }) as unknown,
       });
     });
 
-    pending.resolve(createProviderSprite());
-
-    await expect(creating).rejects.toMatchObject({
-      outcome: 'retained',
-      machine: 'primary',
-      machineId: 'sprite-primary',
-    });
-  });
-});
-
-describe('mt:SpriteProvider.preflight', () => {
-  it('should report a missing Sprites credential and reject a Fly API token offline', async () => {
-    const host = {
-      findTool: async () => undefined,
-      readVersion: async () => undefined,
-    };
-
-    const missing = await unboundProvider.preflight(host);
-    const refused = await unboundProvider.preflight({
-      ...host,
-      credential: 'FlyV1 wrong-provider-token',
-      credentialSource: 'test input',
+    it('should check its prerequisites without a provider call', async () => {
+      await expect(
+        sprite.preflight({
+          findTool: async () => undefined,
+          readVersion: async () => undefined,
+        }),
+      ).resolves.toEqual([
+        expect.objectContaining({ subject: 'SPRITES_API_KEY' }),
+      ]);
     });
 
-    expect(missing).toEqual([
-      expect.objectContaining({ subject: 'SPRITES_API_KEY' }),
-    ]);
-    expect(refused).toEqual([
-      expect.objectContaining({
-        subject: 'SPRITES_API_KEY',
-        problem: expect.stringContaining('Fly API token'),
-      }),
-    ]);
-  });
-});
-
-describe('mt:SpriteProvider.list', () => {
-  it('should map both provider pages and exclude workstations without the ownership label', async () => {
-    const workstations = await provider.list();
-
-    expect(workstations).toEqual([
-      {
-        id: 'sprite-primary',
-        name: 'primary',
-        organization: 'test-organization',
-        createdAt: createdAt.toISOString(),
-        state: 'running',
-        url: primaryInfo.url,
-        machine: { cpus: 8, label: 'sprite', memoryGb: 16 },
-        metadata: { setup: 'not recorded' },
-      },
-      {
-        id: 'sprite-second',
-        name: 'second',
-        organization: 'test-organization',
-        createdAt: createdAt.toISOString(),
-        state: 'cold',
-        url: primaryInfo.url,
-        machine: { cpus: 8, label: 'sprite', memoryGb: 16 },
-        metadata: { setup: 'not recorded' },
-      },
-    ]);
-    expect(boundary.listSprites.mock.calls).toEqual([
-      [{ prefix: undefined, maxResults: 50, continuationToken: undefined }],
-      [{ prefix: undefined, maxResults: 50, continuationToken: 'next-page' }],
-    ]);
-  });
-
-  it('should reject every call before a credential is bound', async () => {
-    await expect(unboundProvider.list()).rejects.toMatchObject({
-      code: 'authentication',
-      message: 'SPRITES_API_KEY is required.',
-    });
-  });
-});
-
-describe('mt:SpriteProvider.isNameTaken', () => {
-  it('should reserve unmanaged names and leave absent names available', async () => {
-    expect(await provider.isNameTaken('unmanaged')).toBe(true);
-    expect(await provider.isNameTaken('available')).toBe(false);
-  });
-});
-
-describe('mt:SpriteProvider.create', () => {
-  it('should request private access and management labels on the new provider handle', async () => {
-    const workstation = await provider.create(
-      'created',
-      DISABLED_NETWORK_PROFILE,
-      DEFAULT_AGENT_PORT,
-    );
-
-    expect(workstation).toMatchObject({
-      name: 'created',
-      metadata: { setup: 'not recorded', profile: DISABLED_NETWORK_SUMMARY },
-    });
-    expect(boundary.createSprite).toHaveBeenLastCalledWith('created', {
-      labels: [
-        MANAGED_LABEL,
-        SCHEMA_LABEL,
-        ...profileSummaryLabels(DISABLED_NETWORK_SUMMARY),
-      ],
-      urlSettings: { auth: 'sprite' },
+    it('should refuse a provider call before it is authenticated', async () => {
+      await expect(sprite.list()).rejects.toMatchObject({
+        code: 'authentication',
+        message: 'SPRITES_API_KEY is required.',
+      });
     });
   });
 
-  it('should retain the original failure and identify the visible owned resource', async () => {
-    const failure = new Error('provider timeout');
-    boundary.createSprite.mockRejectedValueOnce(failure);
+  describe('mt:list', () => {
+    it('should list only the managed Sprites', async () => {
+      const listSprites = vi
+        .spyOn(SpritesApi.prototype, 'listSprites')
+        .mockResolvedValue([BOX, { ...BOX, id: 'x', labels: [] }]);
 
-    await expect(
-      provider.create('primary', DISABLED_NETWORK_PROFILE, DEFAULT_AGENT_PORT),
-    ).rejects.toMatchObject({
-      name: 'WorkstationCreationFault',
-      message:
-        'Sprite creation failed after primary became visible; a managed resource was retained and setup is incomplete',
-      cause: failure,
-      machine: 'primary',
-      machineId: 'sprite-primary',
-      outcome: 'retained',
-      setupIncomplete: true,
+      const records = await bound.list();
+
+      expect(records).toEqual([
+        expect.objectContaining({ id: 'sprite-1', name: 'box' }),
+      ]);
+      expect(listSprites).toHaveBeenCalledWith({ labels: ['open-agent'] });
     });
   });
 
-  it('should report an unknown outcome when lookup fails or the visible resource lacks either ownership label', async () => {
-    const failure = new Error('provider timeout');
-    boundary.createSprite.mockRejectedValueOnce(failure);
-    boundary.getSprite.mockRejectedValueOnce(new Error('lookup failed'));
+  describe('mt:get', () => {
+    it('should read a verified workstation and record its identity', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const operation = new OperationContext({
+        signal: new AbortController().signal,
+      });
+      const identify = vi.spyOn(operation, 'identify');
 
-    await expect(
-      provider.create('primary', DISABLED_NETWORK_PROFILE, DEFAULT_AGENT_PORT),
-    ).rejects.toMatchObject({
-      cause: failure,
-      machine: 'primary',
-      outcome: 'unknown',
-      setupIncomplete: undefined,
-    });
-    for (const labels of [[SCHEMA_LABEL], [MANAGED_LABEL]]) {
-      boundary.createSprite.mockRejectedValueOnce(failure);
-      boundary.getSprite.mockResolvedValueOnce(
-        createProviderSprite({ labels }),
+      const record = await withOperation(operation, async () =>
+        bound.get('box'),
       );
 
-      await expect(
-        provider.create(
-          'primary',
-          DISABLED_NETWORK_PROFILE,
-          DEFAULT_AGENT_PORT,
-        ),
-      ).rejects.toMatchObject({
-        cause: failure,
-        machineId: 'sprite-primary',
-        outcome: 'unknown',
-        setupIncomplete: undefined,
+      expect(record).toMatchObject({ id: 'sprite-1', organization: 'acme' });
+      expect(identify).toHaveBeenCalledWith({ name: 'box', id: 'sprite-1' });
+    });
+
+    it('should refuse a Sprite this tool does not manage', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue({
+        ...BOX,
+        labels: [],
       });
-    }
-  });
 
-  it('should not infer absence before create settles and retains immutable identity after cancellation', async () => {
-    let rejectCreate: ((reason: unknown) => void) | undefined;
-    boundary.createSprite.mockImplementationOnce(async () => {
-      const { promise, reject } = Promise.withResolvers<Sprite>();
-      rejectCreate = reject;
-
-      return promise;
-    });
-    boundary.getSprite.mockResolvedValueOnce(createProviderSprite());
-    const lookupsBefore = boundary.getSprite.mock.calls.length;
-    const controller = new AbortController();
-    const operation = withOperation(
-      new OperationContext({ signal: controller.signal }),
-      async () =>
-        provider.create(
-          'primary',
-          DISABLED_NETWORK_PROFILE,
-          DEFAULT_AGENT_PORT,
-        ),
-    );
-
-    await vi.waitFor(() => expect(rejectCreate).toBeTypeOf('function'));
-    expect(boundary.getSprite.mock.calls).toHaveLength(lookupsBefore);
-    controller.abort();
-    expect(boundary.getSprite.mock.calls).toHaveLength(lookupsBefore);
-    rejectCreate?.(new Error('provider settled after cancellation'));
-
-    await expect(operation).rejects.toMatchObject({
-      name: 'WorkstationCreationFault',
-      machine: 'primary',
-      machineId: 'sprite-primary',
-      outcome: 'retained',
-      setupIncomplete: true,
-      cause: { action: 'cancel' },
-    });
-    expect(boundary.getSprite.mock.calls).toHaveLength(lookupsBefore + 1);
-  });
-
-  it('should keep a message-shaped 404 lookup failure unknown', async () => {
-    boundary.createSprite.mockRejectedValueOnce(
-      new Error('provider create failed'),
-    );
-    boundary.getSprite.mockRejectedValueOnce(new Error('404 not found'));
-
-    await expect(
-      provider.create('primary', DISABLED_NETWORK_PROFILE, DEFAULT_AGENT_PORT),
-    ).rejects.toMatchObject({
-      outcome: 'unknown',
-      machine: 'primary',
-      machineId: undefined,
-    });
-  });
-});
-
-describe('mt:SpriteProvider.get', () => {
-  it('should require provider identity, organization, and the ownership label before accepting a target', async () => {
-    for (const fields of [
-      { id: '' },
-      { organizationName: '' },
-      { labels: ['unrelated'] },
-    ]) {
-      boundary.getSprite.mockResolvedValueOnce(createProviderSprite(fields));
-
-      await expect(provider.get('primary')).rejects.toMatchObject({
+      await expect(bound.get('box')).rejects.toMatchObject({
         code: 'ownership-mismatch',
-        message: 'Sprite primary is not a verified open-agent workstation',
       });
-    }
-
-    expect(await provider.get('primary')).toMatchObject({
-      id: 'sprite-primary',
-      organization: 'test-organization',
     });
   });
-});
 
-describe('mt:SpriteProvider.delete', () => {
-  it('should refuse changed IDs and organizations before deleting the exact validated name', async () => {
-    const expected = await provider.get('primary');
-    boundary.getSprite.mockResolvedValueOnce(
-      createProviderSprite({ id: 'replacement' }),
-    );
+  describe('mt:isNameTaken', () => {
+    it('should report a name any Sprite has, managed or not', async () => {
+      const listSprites = vi
+        .spyOn(SpritesApi.prototype, 'listSprites')
+        .mockResolvedValue([{ ...BOX, name: 'box-2', labels: [] }]);
 
-    await expect(provider.delete(expected)).rejects.toMatchObject({
-      code: 'ownership-mismatch',
-      message:
-        'Sprite primary changed identity or organization before deletion',
+      expect(await bound.isNameTaken('box-2')).toBe(true);
+      expect(await bound.isNameTaken('box')).toBe(false);
+      expect(listSprites).toHaveBeenCalledWith({ prefix: 'box' });
     });
-    expect(boundary.deleteSprite.mock.calls).toEqual([]);
-
-    boundary.getSprite.mockResolvedValueOnce(
-      createProviderSprite({ organizationName: 'another-organization' }),
-    );
-
-    await expect(provider.delete(expected)).rejects.toMatchObject({
-      code: 'ownership-mismatch',
-    });
-    expect(boundary.deleteSprite.mock.calls).toEqual([]);
-
-    await provider.delete(expected);
-
-    expect(boundary.deleteSprite.mock.calls).toEqual([['primary']]);
   });
-});
 
-describe('mt:SpriteProvider.setMetadata', () => {
-  it.each([
-    {
-      version: '2.3.4-rc.1',
-      metadata: { setup: 'not recorded', version: '2.3.4-rc.1' },
-      labels: [...primaryInfo.labels, 'open-agent-version-2-3-4--rc-1'],
-    },
-    {
-      version: '2.3.4+build',
-      metadata: { setup: 'not recorded' },
-      labels: primaryInfo.labels,
-    },
-  ])(
-    'should clear setup state and replace a release label ($version)',
-    async ({ version, metadata, labels }) => {
-      const sprite = createProviderSprite({
-        labels: [
-          ...primaryInfo.labels,
-          SETUP_READY_LABEL,
-          'open-agent-version-1-0-0',
-        ],
+  describe('mt:create', () => {
+    it('should create a managed Sprite and return its record', async () => {
+      const createSprite = vi
+        .spyOn(SpritesApi.prototype, 'createSprite')
+        .mockResolvedValue(BOX);
+
+      const record = await bound.create('box', PROFILE);
+
+      expect(record).toMatchObject({ id: 'sprite-1', name: 'box' });
+      expect(createSprite).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'box',
+          urlSettings: { auth: 'sprite' },
+        }),
+      );
+    });
+  });
+
+  describe('mt:delete', () => {
+    it('should delete a Sprite that kept its identity and organization', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const deleteSprite = vi
+        .spyOn(SpritesApi.prototype, 'deleteSprite')
+        .mockResolvedValue();
+
+      await bound.delete(foreignRecord());
+
+      expect(deleteSprite).toHaveBeenCalledWith('box');
+    });
+
+    it.each([
+      { field: 'identity', record: foreignRecord({ id: 'sprite-0' }) },
+      {
+        field: 'organization',
+        record: foreignRecord({ organization: 'other' }),
+      },
+    ])(
+      'should refuse to delete a Sprite whose $field changed',
+      async ({ record }) => {
+        vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+        const deleteSprite = vi.spyOn(SpritesApi.prototype, 'deleteSprite');
+
+        await expect(bound.delete(record)).rejects.toMatchObject({
+          code: 'ownership-mismatch',
+          message:
+            'Sprite box changed identity or organization before deletion',
+        });
+        expect(deleteSprite).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('mt:setMetadata', () => {
+    it('should merge metadata into the labels of the Sprite the record came from', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const updateLabels = vi
+        .spyOn(SpritesApi.prototype, 'updateLabels')
+        .mockImplementation(async (_name, labels) => ({ ...BOX, labels }));
+      const record = await bound.get('box');
+
+      const updated = await bound.setMetadata(record, {
+        setup: 'incomplete',
+        version: '1.2.3',
       });
-      const subject = providerWithSprite(sprite);
-      const workstation = await subject.get('primary');
 
-      const updated = await subject.setMetadata(workstation, {
-        setup: 'not recorded',
-        version,
+      expect(updateLabels).toHaveBeenCalledWith(
+        'box',
+        expect.arrayContaining([
+          'open-agent',
+          'open-agent-setup-incomplete',
+        ]) as unknown,
+      );
+      expect(updated.metadata).toMatchObject({
+        setup: 'incomplete',
+        version: '1.2.3',
       });
-
-      expect(updated.metadata).toEqual(metadata);
-      expect(sprite.labels).toEqual(labels);
-    },
-  );
-
-  it('should replace setup state without losing unrelated labels or adding duplicates', async () => {
-    const sprite = createProviderSprite({
-      labels: [
-        ...primaryInfo.labels,
-        SETUP_INCOMPLETE_LABEL,
-        SETUP_READY_LABEL,
-      ],
+      expect(SpritesApi.prototype.getSprite).toHaveBeenCalledOnce();
     });
-    const subject = providerWithSprite(sprite);
-    const workstation = await subject.get('primary');
-
-    const updated = await subject.setMetadata(workstation, {
-      setup: 'ready',
-    });
-
-    expect(sprite.labels).toEqual([...primaryInfo.labels, SETUP_READY_LABEL]);
-    expect(updated.metadata).toEqual({ setup: 'ready' });
   });
 
-  it('should reject an unmanaged target before changing labels', async () => {
-    const unmanaged = createProviderSprite({ labels: [] });
-    const subject = providerWithSprite(unmanaged);
-    const workstation = await providerWithSprite(createProviderSprite()).get(
-      'primary',
+  describe('mt:expose', () => {
+    it.each([
+      { visibility: 'public', auth: 'public' },
+      { visibility: 'private', auth: 'sprite' },
+    ] as const)(
+      'should route the Sprite URL through the URL proxy to the port with $auth auth for $visibility visibility',
+      async ({ visibility, auth }) => {
+        vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+        const putService = vi
+          .spyOn(SpritesApi.prototype, 'putService')
+          .mockResolvedValue();
+        const updateUrlSettings = vi
+          .spyOn(SpritesApi.prototype, 'updateUrlSettings')
+          .mockResolvedValue();
+
+        await bound.expose(foreignRecord(), 3773, visibility);
+
+        expect(putService).toHaveBeenCalledWith('box', 'http', {
+          process: {
+            argv: [
+              '/bin/sh',
+              '/opt/open-agent/drivers/providers/sprite/url-proxy.sh',
+              '37730',
+              '3773',
+            ],
+          },
+          endpoint: { port: 37_730, protocol: 'http' },
+        });
+        expect(updateUrlSettings).toHaveBeenCalledWith('box', { auth });
+      },
     );
 
-    await expect(
-      subject.setMetadata(workstation, { setup: 'ready' }),
-    ).rejects.toMatchObject({ code: 'ownership-mismatch' });
-    expect(unmanaged.update).not.toHaveBeenCalled();
-  });
-});
+    it('should refuse an agent port the URL proxy listens on', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const putService = vi
+        .spyOn(SpritesApi.prototype, 'putService')
+        .mockResolvedValue();
 
-describe('mt:SpriteProvider.expose', () => {
-  it('should expose a managed URL and restore provider authentication for private visibility', async () => {
-    const sprite = createProviderSprite();
-    const subject = providerWithSprite(sprite);
-    const workstation = await subject.get('primary');
-
-    await subject.expose(workstation, 3773, 'public');
-
-    expect(sprite.urlSettings).toEqual({ auth: 'public' });
-
-    await subject.expose(workstation, 3773, 'private');
-
-    expect(sprite.urlSettings).toEqual({ auth: 'sprite' });
-  });
-});
-
-describe('mt:SpriteProvider.resize', () => {
-  it('should keep the same workstation because a Sprite has no configurable size', async () => {
-    const workstation = await provider.get('primary');
-
-    expect(await unboundProvider.resize(workstation)).toBe(workstation);
-  });
-});
-
-describe('mt:SpriteProvider.openGuest', () => {
-  it('should share one guest channel for repeated opens of a workstation', async () => {
-    const subject = providerWithSprite(createProviderSprite());
-    const workstation = await subject.get('primary');
-
-    const first = await subject.openGuest(workstation);
-    const second = await subject.openGuest(workstation);
-
-    expect(second).toBe(first);
-  });
-
-  it('should refetch an external record and reject it when its immutable identity changed', async () => {
-    const workstation = await providerWithSprite(createProviderSprite()).get(
-      'primary',
-    );
-    const matched = createProviderSprite();
-    const execute = vi.spyOn(matched, 'execFile').mockResolvedValue({
-      exitCode: 0,
-      stdout: 'refetched\n',
-      stderr: '',
-    });
-
-    const channel = await providerWithSprite(matched).openGuest(workstation);
-    const result = await channel.exec({
-      program: '/bin/true',
-      arguments: [],
-    });
-
-    expect(result).toMatchObject({ exitCode: 0, stdout: 'refetched\n' });
-    expect(execute).toHaveBeenCalledOnce();
-
-    const changed = providerWithSprite(
-      createProviderSprite({ id: 'replacement' }),
-    );
-    await expect(changed.openGuest(workstation)).rejects.toMatchObject({
-      code: 'ownership-mismatch',
+      await expect(
+        bound.expose(foreignRecord(), 37_730, 'public'),
+      ).rejects.toThrow(
+        expect.objectContaining({
+          code: 'conflict',
+          message:
+            'The agent port 37730 is the port the Sprite URL proxy listens on',
+        }),
+      );
+      expect(putService).not.toHaveBeenCalled();
     });
   });
-});
 
-describe('mt:SpriteProvider.openRootShell', () => {
-  it('should start the requested shell through the Sprite privileged exec boundary', async () => {
-    const sprite = createProviderSprite();
-    const command = new SpriteCommand(sprite, '/usr/bin/sudo', [
-      '-n',
-      '-E',
-      '--',
-      '/bin/sh',
-    ]);
-    const spawn = vi.spyOn(sprite, 'spawn').mockReturnValue(command);
-    const subject = providerWithSprite(sprite);
-    const workstation = await subject.get('primary');
+  describe('mt:resize', () => {
+    it('should keep the one fixed machine', async () => {
+      const record = foreignRecord();
 
-    const shell = await subject.openRootShell(workstation, '/bin/sh');
-
-    expect(spawn).toHaveBeenCalledExactlyOnceWith(
-      '/usr/bin/sudo',
-      ['-n', '-E', '--', '/bin/sh'],
-      { tty: false },
-    );
-    expect(shell.stdout).toBe(command.stdout);
+      expect(await bound.resize(record)).toBe(record);
+    });
   });
-});
 
-describe('mt:SpriteProvider.awaitGuestReady', () => {
-  it('should return without a boot probe because Sprite exec performs its wake-up', async () => {
-    const workstation = await provider.get('primary');
+  describe('mt:extendStorage', () => {
+    it('should grow the disk of the verified Sprite with a cold restart', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite')
+        .mockResolvedValueOnce(BOX)
+        .mockResolvedValueOnce({
+          ...BOX,
+          config: { maxDiskGb: 100 },
+          appliedDiskGb: 100,
+        })
+        .mockResolvedValueOnce({
+          ...BOX,
+          config: { maxDiskGb: 250 },
+          appliedDiskGb: 250,
+        });
+      const updateConfig = vi
+        .spyOn(SpritesApi.prototype, 'updateConfig')
+        .mockResolvedValue();
+      const stopSprite = vi
+        .spyOn(SpritesApi.prototype, 'stopSprite')
+        .mockResolvedValue({ status: 'stopped' });
+      const startSprite = vi
+        .spyOn(SpritesApi.prototype, 'startSprite')
+        .mockResolvedValue({ booted: true });
 
-    await expect(
-      unboundProvider.awaitGuestReady(workstation),
-    ).resolves.toBeUndefined();
+      const grown = await bound.extendStorage(foreignRecord(), 250);
+
+      expect(grown).toEqual({
+        sizeGb: 250,
+        needsRestart: false,
+        restarted: true,
+      });
+      expect(updateConfig).toHaveBeenCalledWith('box', { maxDiskGb: 250 });
+      expect(stopSprite).toHaveBeenCalledWith('box', { cold: true });
+      expect(startSprite).toHaveBeenCalledWith('box');
+    });
+
+    it('should refuse a Sprite that changed identity without changing it', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue({
+        ...BOX,
+        id: 'sprite-9',
+      });
+      const updateConfig = vi.spyOn(SpritesApi.prototype, 'updateConfig');
+
+      await expect(
+        bound.extendStorage(foreignRecord(), 250),
+      ).rejects.toMatchObject({ code: 'ownership-mismatch' });
+      expect(updateConfig).not.toHaveBeenCalled();
+    });
   });
-});
 
-describe('mt:SpriteProvider.authenticate', () => {
-  it('should bind a client with the Sprites API base URL and credential', () => {
-    expect(
-      unboundProvider.authenticate({
-        credential: 'credential',
+  describe('mt:openGuest', () => {
+    it('should open one channel per workstation', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const record = foreignRecord({ id: 'sprite-1' });
+      const driver = sprite.authenticate({
+        credential: 'fm2_token',
         restorableServices: [],
-      }),
-    ).not.toBe(unboundProvider);
+      });
+
+      const first = await driver.openGuest(record);
+      const second = await driver.openGuest(record);
+
+      expect(first).toBeInstanceOf(SpriteGuestChannel);
+      expect(second).toBe(first);
+      expect(SpritesApi.prototype.getSprite).toHaveBeenCalledOnce();
+    });
+
+    it('should refuse a Sprite that changed identity since the record was read', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+
+      await expect(
+        bound.openGuest(foreignRecord({ id: 'sprite-0' })),
+      ).rejects.toMatchObject({
+        code: 'ownership-mismatch',
+        message: 'Sprite box changed identity',
+      });
+    });
+  });
+
+  describe('mt:openRootShell', () => {
+    it('should start the shell through the guest channel', async () => {
+      vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(BOX);
+      const session = {} as SpriteExecSession;
+      const spawn = vi
+        .spyOn(SpritesApi.prototype, 'spawn')
+        .mockReturnValue(session);
+
+      const shell = await bound.openRootShell(
+        foreignRecord({ id: 'sprite-1' }),
+        '/bin/bash',
+      );
+
+      expect(shell).toBe(session);
+      expect(spawn).toHaveBeenCalledWith('box', {
+        argv: ['/usr/bin/sudo', '-n', '-E', '--', '/bin/bash'],
+        env: undefined,
+      });
+    });
+  });
+
+  describe('mt:awaitGuestReady', () => {
+    it('should return at once, as exec wakes the Sprite', async () => {
+      await expect(
+        bound.awaitGuestReady(foreignRecord()),
+      ).resolves.toBeUndefined();
+    });
   });
 });

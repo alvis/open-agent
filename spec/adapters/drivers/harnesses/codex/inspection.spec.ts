@@ -155,7 +155,7 @@ describe('fn:inspectCodex', () => {
         },
       ]),
     });
-    const files = sprite.filesystem();
+    const files = sprite.files;
     if (scenario.settings) {
       await files.writeFile(CODEX_CONFIG, stringify(scenario.settings));
     }
@@ -191,7 +191,7 @@ describe('fn:inspectCodex', () => {
         },
       ]),
     });
-    await sprite.filesystem().writeJSON(CODEX_PLUGIN_STATE, ['managed@market']);
+    await sprite.files.writeJSON(CODEX_PLUGIN_STATE, ['managed@market']);
     const guest = guestOf(sprite);
     vi.spyOn(guest, 'spawn').mockImplementation(() =>
       skillProcess({
@@ -317,7 +317,7 @@ describe('fn:inspectCodex', () => {
         },
       ]),
     });
-    await sprite.filesystem().writeJSON(CODEX_PLUGIN_STATE, ['managed@market']);
+    await sprite.files.writeJSON(CODEX_PLUGIN_STATE, ['managed@market']);
     const guest = guestOf(sprite);
     vi.spyOn(guest, 'spawn').mockImplementation(() => skillProcess(reply));
 

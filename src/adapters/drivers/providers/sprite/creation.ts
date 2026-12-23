@@ -1,5 +1,6 @@
 import { WorkstationCreationFault } from '#domain/creation';
 import { summarizeProfile } from '#domain/recorded';
+import { initialStorageGb } from '#domain/storage';
 import {
   cancellationReason,
   checkOperation,
@@ -8,53 +9,65 @@ import {
   runOperation,
 } from '#kernel/operation';
 
-import { isSpriteAbsent, toProviderFailure } from './failures';
+import { SPRITE_CAPABILITIES } from './capabilities';
+import { isSpriteAbsent } from './failures';
 import { MANAGED_LABEL, profileSummaryLabels, SCHEMA_LABEL } from './labels';
-
-import type { Sprite, SpritesClient } from '@fly/sprites';
+import { SPRITE_MACHINE } from './machines';
 
 import type { CreationOutcome } from '#domain/creation';
 import type { WorkstationProfile } from '#domain/profile';
 
+import type { SpritesApi } from './client';
+import type { SpriteRecord } from './wire';
+
 /** one create request and the client issuing it */
 interface CreateSpriteParams {
-  /** authenticated provider client */
-  client: SpritesClient;
+  /** authenticated Sprites client */
+  api: SpritesApi;
   /** requested Sprite name */
   name: string;
-  /** validated profile whose summary is recorded */
+  /** validated profile whose summary is recorded and whose storage sizes the disk */
   profile: WorkstationProfile;
 }
 
 /**
- * creates one privately routed Sprite labelled with ownership and profile summary
+ * creates one privately routed Sprite that suspends when idle, labelled with
+ * ownership and profile summary and sized to the machine and requested disk
  * @param params client, requested name and profile
- * @returns created private Sprite
+ * @returns created Sprite
  */
 export async function createManagedSprite(
   params: CreateSpriteParams,
-): Promise<Sprite> {
-  const { client, name, profile } = params;
+): Promise<SpriteRecord> {
+  const { api, name, profile } = params;
   const operation = currentOperation();
   checkOperation(operation);
   operation?.identify({ name });
-  let created: Sprite | undefined;
+  let created: SpriteRecord | undefined;
   try {
-    created = await client.createSprite(name, {
+    created = await api.createSprite({
+      name,
       labels: [
         MANAGED_LABEL,
         SCHEMA_LABEL,
         ...profileSummaryLabels(summarizeProfile(profile)),
       ],
       urlSettings: { auth: 'sprite' },
+      config: {
+        autoIdle: 'suspend',
+        maxCpus: SPRITE_MACHINE.cpus,
+        maxRamGb: SPRITE_MACHINE.memoryGb,
+        maxDiskGb: initialStorageGb(
+          SPRITE_CAPABILITIES.storage,
+          profile.options,
+        ),
+      },
     });
     operation?.identify({ name: created.name, id: created.id });
 
     return created;
   } catch (error) {
-    const cause = operation?.signal.aborted
-      ? cancellationReason()
-      : toProviderFailure(error);
+    const cause = operation?.signal.aborted ? cancellationReason() : error;
     if (created) {
       throw creationFault({
         machine: created.name,
@@ -63,26 +76,26 @@ export async function createManagedSprite(
         cause,
       });
     }
-    throw await reconcileCreation(client, name, cause);
+    throw await reconcileCreation(api, name, cause);
   }
 }
 
 /**
  * looks the requested name up again to report what a failed create left behind
- * @param client authenticated provider client
+ * @param api authenticated Sprites client
  * @param name requested Sprite name
  * @param cause original create failure
  * @returns the reconciled creation failure
  */
 async function reconcileCreation(
-  client: SpritesClient,
+  api: SpritesApi,
   name: string,
   cause: unknown,
 ): Promise<WorkstationCreationFault> {
-  let observed: Sprite;
+  let observed: SpriteRecord;
   try {
     observed = await recoverOperation(async () =>
-      runOperation(async () => client.getSprite(name)),
+      runOperation(async () => api.getSprite(name)),
     );
   } catch (lookupError) {
     return creationFault({

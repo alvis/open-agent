@@ -2,7 +2,7 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { inspectClaude } from '#adapters/drivers/harnesses/claude/inspection';
 import { CLAUDE_SETTINGS } from '#adapters/drivers/harnesses/claude/paths';
@@ -11,6 +11,7 @@ import { HOME } from '#adapters/guest/platform/account';
 import {
   createFilesystemSprite,
   createNativeCommandExecutor,
+  failedGuestProcess,
   guestOf,
 } from '../../../../mocks/sprites';
 
@@ -79,7 +80,8 @@ describe('fn:inspectClaude', () => {
         },
       ]),
     });
-    const files = sprite.filesystem();
+    vi.spyOn(guestOf(sprite), 'spawn').mockImplementation(failedGuestProcess);
+    const files = sprite.files;
     if (scenario.settings) {
       await files.writeJSON(CLAUDE_SETTINGS, scenario.settings);
     }

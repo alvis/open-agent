@@ -8,12 +8,16 @@ import {
   inspectTailscale,
   parseTailnetStatus,
 } from '#adapters/drivers/networks/tailscale/status';
+import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { OperationContext, withOperation } from '#kernel/operation';
 import { rememberSecret } from '#kernel/redaction';
 
 import { createFilesystemSprite, guestOf } from '../../../../mocks/sprites';
 
-import type { ExecResult, Sprite } from '@fly/sprites';
+import type { GuestExecResult } from '#application/ports/guest-channel';
+
+import type { GuestExecute } from '../../../../mocks/sprites';
 
 /**
  * runs real status and egress parsing against an isolated fake guest command boundary
@@ -21,12 +25,12 @@ import type { ExecResult, Sprite } from '@fly/sprites';
  * @returns observed tailnet status and executed command names
  */
 async function inspectWithCommands(
-  outputs: Record<string, ExecResult | Error>,
+  outputs: Record<string, GuestExecResult | Error>,
 ) {
   await using directory = await mkdtempDisposable(
     join(tmpdir(), 'open-agent-tailscale-live-status-'),
   );
-  const execute = vi.fn<Sprite['execFile']>(async (file, args = []) => {
+  const execute = vi.fn<GuestExecute>(async (file, args = []) => {
     const command =
       file === '/usr/bin/sudo' ? args.slice(args.indexOf('--') + 1) : [file];
     const program = command[0];
@@ -60,7 +64,7 @@ async function inspectWithCommands(
  * @param stdout captured command output
  * @returns successful SDK result
  */
-function succeeded(stdout: string): ExecResult {
+function succeeded(stdout: string): GuestExecResult {
   return { stdout, stderr: '', exitCode: 0 };
 }
 
@@ -70,7 +74,7 @@ describe('fn:inspectTailscale unavailable status', () => {
       join(tmpdir(), 'open-agent-tailscale-empty-error-'),
     );
     const execute = vi
-      .fn<Sprite['execFile']>()
+      .fn<GuestExecute>()
       .mockRejectedValue(
         Object.assign(new Error('no diagnostic'), { message: '' }),
       );
@@ -90,7 +94,7 @@ describe('fn:inspectTailscale unavailable status', () => {
       await using directory = await mkdtempDisposable(
         join(tmpdir(), 'open-agent-tailscale-rejection-'),
       );
-      const execute = vi.fn<Sprite['execFile']>().mockRejectedValue(rejection);
+      const execute = vi.fn<GuestExecute>().mockRejectedValue(rejection);
       const sprite = createFilesystemSprite({
         root: directory.path,
         execute,
@@ -114,7 +118,7 @@ describe('fn:inspectTailscale unavailable status', () => {
     const secret = 'cor02-private-tailnet-key';
     rememberSecret(secret);
     const execute = vi
-      .fn<Sprite['execFile']>()
+      .fn<GuestExecute>()
       .mockResolvedValueOnce({
         stdout: '',
         stderr: `unavailable ${secret} ${'x'.repeat(700)}`,
@@ -147,7 +151,7 @@ describe('fn:inspectTailscale unavailable status', () => {
       join(tmpdir(), 'open-agent-tailscale-invalid-'),
     );
     const execute = vi
-      .fn<Sprite['execFile']>()
+      .fn<GuestExecute>()
       .mockResolvedValueOnce({ stdout: '{', stderr: '', exitCode: 0 })
       .mockRejectedValueOnce(new TypeError('broken SDK response'));
     const sprite = createFilesystemSprite({ root: directory.path, execute });
@@ -160,25 +164,25 @@ describe('fn:inspectTailscale unavailable status', () => {
     );
   });
 
-  it('should preserve cancellation during a deferred SDK status probe', async () => {
-    await using directory = await mkdtempDisposable(
-      join(tmpdir(), 'open-agent-tailscale-cancel-'),
-    );
-    const pending = Promise.withResolvers<ExecResult>();
-    const execute = vi
-      .fn<Sprite['execFile']>()
+  it('should preserve cancellation during a deferred Sprites status probe', async () => {
+    const pending = Promise.withResolvers<Response>();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
       .mockReturnValue(pending.promise);
-    const sprite = createFilesystemSprite({ root: directory.path, execute });
+    vi.stubGlobal('fetch', fetch);
+    const guest = new SpriteGuestChannel({
+      api: new SpritesApi('fm2_test'),
+      sprite: 'tailnet',
+      restorableServices: [],
+    });
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    const result = withOperation(context, async () =>
-      inspectTailscale(guestOf(sprite)),
-    );
-    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    const result = withOperation(context, async () => inspectTailscale(guest));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     controller.abort();
 
     await expect(result).rejects.toMatchObject({ action: 'cancel' });
-    pending.resolve({ stdout: '{}', stderr: '', exitCode: 0 });
+    pending.resolve(new Response('{}'));
   });
 });
 
@@ -479,9 +483,7 @@ describe('fn:inspectTailscale live status', () => {
       await using directory = await mkdtempDisposable(
         join(tmpdir(), 'open-agent-tailscale-status-shape-'),
       );
-      const execute = vi
-        .fn<Sprite['execFile']>()
-        .mockResolvedValue(succeeded(body));
+      const execute = vi.fn<GuestExecute>().mockResolvedValue(succeeded(body));
       const sprite = createFilesystemSprite({
         root: directory.path,
         execute,

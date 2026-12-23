@@ -175,7 +175,7 @@ describe('installed CLI automation reporting', () => {
       expect(human.stdout).toBe('');
       expect(human.stderr).toContain('stdin is not a terminal');
       expect(human.stderr).toContain('pass required flags or run in a TTY');
-      expect(human.stderr).not.toContain('Sprites API token');
+      expect(human.stderr).not.toContain('Sprites API key');
 
       const explicit = await execa(
         packedBin,

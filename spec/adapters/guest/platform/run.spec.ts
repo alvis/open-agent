@@ -1,11 +1,12 @@
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { runGuest, runGuestResult } from '#adapters/guest/platform/run';
 import { OperationContext, withOperation } from '#kernel/operation';
 import { rememberSecret } from '#kernel/redaction';
 
-import { guestOf } from '../../../mocks/sprites';
+import { guestOf, spriteNamed } from '../../../mocks/sprites';
 
 import type { GuestChannel } from '#application/ports/guest-channel';
 
@@ -21,15 +22,12 @@ describe('fn:runGuest', () => {
   it('should report only the sanitized final stderr tail and semantic step on nonzero exit', async () => {
     const secret = 'saf06-test-secret-unique';
     rememberSecret(secret);
-    const sprite = new Sprite(
-      'diagnostics',
-      new SpritesClient('sdk-only-token'),
-    );
+    const sprite = spriteNamed('diagnostics');
     const argvSecret = 'argv-private-unique';
     const envSecret = 'env-private-unique';
     const inputSecret = 'input-private-unique';
     const stderr = `old-diagnostic-${'x'.repeat(520)}\u{1B}[31m${secret}\u{1B}[0m\0final-marker`;
-    const execute = vi.spyOn(sprite, 'execFileHTTP').mockResolvedValue({
+    const execute = vi.spyOn(sprite, 'exec').mockResolvedValue({
       stdout: 'stdout-private-unique',
       stderr,
       exitCode: 23,
@@ -77,21 +75,15 @@ describe('fn:runGuestResult cancellation', () => {
     expect(channel.exec.mock.calls).toEqual([]);
   });
 
-  it('should forward the originating signal and existing timeout to SDK exec and HTTP boundaries', async () => {
-    const sprite = new Sprite(
-      'disposable',
-      new SpritesClient('sdk-only-exec-token'),
-    );
-    const exec = vi.spyOn(sprite, 'execFile').mockResolvedValue({
-      stdout: 'regular',
+  it('should forward the existing timeout to the exec and session boundaries', async () => {
+    const sprite = spriteNamed('disposable', async (_file, _args, options) => ({
+      stdout:
+        options?.input === undefined
+          ? 'regular'
+          : `http:${String(options.input)}`,
       stderr: '',
       exitCode: 0,
-    });
-    const http = vi.spyOn(sprite, 'execFileHTTP').mockResolvedValue({
-      stdout: 'http',
-      stderr: '',
-      exitCode: 0,
-    });
+    }));
     const context = new OperationContext({
       signal: new AbortController().signal,
     });
@@ -108,29 +100,30 @@ describe('fn:runGuestResult cancellation', () => {
     });
 
     expect(result.regular.stdout).toBe('regular');
-    expect(result.uploaded.stdout).toBe('http');
-    expect(exec).toHaveBeenCalledExactlyOnceWith(
-      '/usr/bin/sudo',
-      ['-n', '-E', '--', '/bin/true'],
-      expect.objectContaining({ signal: context.signal, timeout: 45_000 }),
-    );
-    expect(http).toHaveBeenCalledExactlyOnceWith(
-      '/usr/bin/sudo',
-      ['-n', '-E', '--', '/bin/cat'],
-      expect.objectContaining({
-        signal: context.signal,
-        input: 'sample',
-        timeout: 120_000,
-      }),
+    expect(result.uploaded.stdout).toBe('http:sample');
+    expect(sprite.api.exec).toHaveBeenCalledExactlyOnceWith('disposable', {
+      argv: ['/usr/bin/sudo', '-n', '-E', '--', '/bin/true'],
+      timeoutMs: 45_000,
+    });
+    expect(sprite.api.execSession).toHaveBeenCalledExactlyOnceWith(
+      'disposable',
+      {
+        argv: ['/usr/bin/sudo', '-n', '-E', '--', '/bin/cat'],
+        env: undefined,
+        stdin: 'sample',
+        timeoutMs: 120_000,
+      },
     );
   });
 
-  it('should start no SDK exec after the invocation is cancelled', async () => {
-    const sprite = new Sprite(
-      'disposable',
-      new SpritesClient('sdk-only-abort-token'),
-    );
-    const exec = vi.spyOn(sprite, 'execFile');
+  it('should send no Sprites request after the invocation is cancelled', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const guest = new SpriteGuestChannel({
+      api: new SpritesApi('fm2_test'),
+      sprite: 'disposable',
+      restorableServices: [],
+    });
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
 
@@ -138,10 +131,10 @@ describe('fn:runGuestResult cancellation', () => {
       withOperation(context, async () => {
         controller.abort();
 
-        return runGuestResult(guestOf(sprite), ['/bin/true']);
+        return runGuestResult(guest, ['/bin/true']);
       }),
     ).rejects.toMatchObject({ action: 'cancel' });
 
-    expect(exec).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

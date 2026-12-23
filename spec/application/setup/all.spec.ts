@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CLAUDE_SETTINGS } from '#adapters/drivers/harnesses/claude/paths';
 import { CODEX_CONFIG } from '#adapters/drivers/harnesses/codex/paths';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -70,8 +71,7 @@ describe('fn:setupAll', () => {
           exitCode: 0,
         }),
       });
-      const services = holdServiceDefinitions(sprite);
-      vi.spyOn(sprite, 'updateURLSettings').mockResolvedValue(undefined);
+      const services = holdServices(sprite);
       const integrations = {
         network: false,
         exitNode: false,
@@ -119,27 +119,24 @@ describe('fn:setupAll', () => {
       const lifecycle: Array<{
         event: 'final section' | 'service stopped';
         configured: boolean;
-        status: string | undefined;
+        running: unknown;
       }> = [];
       let configured = false;
-      const nativeStop = vi.mocked(sprite.stopService).getMockImplementation();
-      if (!nativeStop) {
-        throw new Error('The native service stop boundary is not installed');
+      const control = vi.mocked(SpritesApi.prototype.controlService);
+      const nativeControl = control.getMockImplementation();
+      if (!nativeControl) {
+        throw new Error('The native service control boundary is not installed');
       }
-      vi.mocked(sprite.stopService).mockImplementation(
-        async (name, timeout) => {
-          const result = await nativeStop(name, timeout);
-          if (name === agentName) {
-            lifecycle.push({
-              event: 'service stopped',
-              configured,
-              status: services.get(name)?.state?.status,
-            });
-          }
-
-          return result;
-        },
-      );
+      control.mockImplementation(async (name, service, action) => {
+        await nativeControl(name, service, action);
+        if (service === agentName && action === 'stop') {
+          lifecycle.push({
+            event: 'service stopped',
+            configured,
+            running: services.get(service)?.runtime.running,
+          });
+        }
+      });
       const guest = {
         ...dependencies.guest,
         native: {
@@ -150,7 +147,7 @@ describe('fn:setupAll', () => {
               lifecycle.push({
                 event: 'final section',
                 configured,
-                status: services.get(agentName)?.state?.status,
+                running: services.get(agentName)?.runtime.running,
               });
             }
             configured = true;
@@ -221,24 +218,24 @@ describe('fn:setupAll', () => {
       });
 
       expect(
-        await sprite.filesystem().exists('/opt/open-agent/workstation-name'),
+        await sprite.files.exists('/opt/open-agent/workstation-name'),
       ).toBe(true);
-      expect(await sprite.filesystem().exists(CLAUDE_SETTINGS)).toBe(true);
+      expect(await sprite.files.exists(CLAUDE_SETTINGS)).toBe(true);
       expect(
         JSON.parse(
           await readFile(join(directory.path, ENVIRONMENT_PATH), 'utf8'),
         ),
       ).toMatchObject({ setup: { state: 'ready' } });
-      expect(sprite.updateURLSettings).toHaveBeenCalledOnce();
+      expect(sprite.api.updateUrlSettings).toHaveBeenCalledOnce();
       expect(lifecycle).toEqual(
         isReleaseChanged
           ? [
-              { event: 'final section', configured: false, status: 'running' },
-              { event: 'service stopped', configured: true, status: 'stopped' },
+              { event: 'final section', configured: false, running: true },
+              { event: 'service stopped', configured: true, running: false },
             ]
           : [],
       );
-      expect(services.get(agentName)?.state?.status).toBe('running');
+      expect(services.get(agentName)?.runtime.running).toBe(true);
     },
   );
 
@@ -252,10 +249,8 @@ describe('fn:setupAll', () => {
       root: directory.path,
       execute: async () => ({ stdout: '', stderr: '', exitCode: 0 }),
     });
-    const services = holdServiceDefinitions(sprite);
-    const exposure = vi
-      .spyOn(sprite, 'updateURLSettings')
-      .mockResolvedValue(undefined);
+    const services = holdServices(sprite);
+    const exposure = vi.spyOn(sprite.api, 'updateUrlSettings');
     const profile = profileWith({
       network: false,
       exitNode: false,
@@ -284,7 +279,7 @@ describe('fn:setupAll', () => {
     const failure = new Error(
       'The selected setup command exited with status 23',
     );
-    const observed: Array<{ status: string | undefined; script: string }> = [];
+    const observed: Array<{ running: unknown; script: string }> = [];
     const wired = dependenciesWith({
       guest: {
         ...dependencies.guest,
@@ -292,7 +287,7 @@ describe('fn:setupAll', () => {
           ...dependencies.guest.native,
           runSetupFile: async (_guest, bytes) => {
             observed.push({
-              status: services.get(agentName)?.state?.status,
+              running: services.get(agentName)?.runtime.running,
               script: bytes.toString(),
             });
             throw failure;
@@ -304,9 +299,9 @@ describe('fn:setupAll', () => {
     await expect(setupAll(wired, channel, context)).rejects.toBe(failure);
 
     expect(observed).toEqual([
-      { status: 'running', script: '#!/bin/sh\nexit 23\n' },
+      { running: true, script: '#!/bin/sh\nexit 23\n' },
     ]);
-    expect(services.get(agentName)?.state?.status).toBe('running');
+    expect(services.get(agentName)?.runtime.running).toBe(true);
     expect(
       JSON.parse(
         await readFile(join(directory.path, ENVIRONMENT_PATH), 'utf8'),
@@ -326,8 +321,8 @@ describe('fn:setupAll', () => {
       root: directory.path,
       execute: async () => ({ stdout: '', stderr: '', exitCode: 0 }),
     });
-    const services = vi.spyOn(sprite, 'listServices');
-    const exposure = vi.spyOn(sprite, 'updateURLSettings');
+    const services = vi.spyOn(sprite.api, 'listServices');
+    const exposure = vi.spyOn(sprite.api, 'updateUrlSettings');
     const integrations = {
       network: false,
       exitNode: false,
@@ -364,43 +359,15 @@ describe('fn:setupAll', () => {
       code: 'INPUT',
     });
 
-    expect(
-      await sprite.filesystem().exists('/opt/open-agent/workstation-name'),
-    ).toBe(true);
-    expect(await sprite.filesystem().exists(CLAUDE_SETTINGS)).toBe(true);
-    expect(await sprite.filesystem().exists(CODEX_CONFIG)).toBe(true);
-    expect(
-      await sprite.filesystem().exists('/home/agent/.codex/hooks.json'),
-    ).toBe(true);
+    expect(await sprite.files.exists('/opt/open-agent/workstation-name')).toBe(
+      true,
+    );
+    expect(await sprite.files.exists(CLAUDE_SETTINGS)).toBe(true);
+    expect(await sprite.files.exists(CODEX_CONFIG)).toBe(true);
+    expect(await sprite.files.exists('/home/agent/.codex/hooks.json')).toBe(
+      true,
+    );
     expect(services).not.toHaveBeenCalled();
     expect(exposure).not.toHaveBeenCalled();
   });
 });
-
-/**
- * holds native service definitions, including the routed port the SDK returns
- * @param sprite filesystem-backed provider boundary
- * @returns the provider's live service definitions and states
- */
-function holdServiceDefinitions(
-  sprite: Parameters<typeof holdServices>[0],
-): ReturnType<typeof holdServices> {
-  const services = holdServices(sprite);
-  const create = vi.mocked(sprite.createService).getMockImplementation();
-  if (!create) {
-    throw new Error('The native service creation boundary is not installed');
-  }
-  vi.mocked(sprite.createService).mockImplementation(
-    async (name, request, timeout) => {
-      const result = await create(name, request, timeout);
-      const service = services.get(name);
-      if (service) {
-        service.httpPort = request.httpPort;
-      }
-
-      return result;
-    },
-  );
-
-  return services;
-}

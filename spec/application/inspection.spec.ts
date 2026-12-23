@@ -1,9 +1,9 @@
+import { EventEmitter } from 'node:events';
 import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CLAUDE_WORK_HOOKS } from '#adapters/drivers/harnesses/claude/hooks';
@@ -11,6 +11,9 @@ import { CLAUDE_SETTINGS } from '#adapters/drivers/harnesses/claude/paths';
 import { CODEX_WORK_HOOKS } from '#adapters/drivers/harnesses/codex/hooks';
 import { CODEX_HOOKS } from '#adapters/drivers/harnesses/codex/paths';
 import { mergeWorkHooks } from '#adapters/drivers/harnesses/shared/hooks';
+import { SpriteGuestChannel } from '#adapters/drivers/providers/sprite/channel';
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
+import { apiFailure } from '#adapters/drivers/providers/sprite/failures';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -41,24 +44,52 @@ import { profileWith } from '../fixtures/profile';
 import { dependencies } from '../mocks/dependencies';
 import {
   createFilesystemSprite,
+  holdServices,
   providerOf,
-  serveServiceRegistry,
+  runningService,
   writtenPaths,
 } from '../mocks/sprites';
-
-import type { Sprite } from '@fly/sprites';
 
 import type { Mock } from 'vitest';
 
 import type { WorkHooks } from '#adapters/drivers/harnesses/shared/hooks';
+import type { GuestProcess } from '#application/ports/guest-channel';
 
-import type { GuestExecute } from '../mocks/sprites';
+import type { FilesystemSprite, GuestExecute } from '../mocks/sprites';
 
 // setup's root session is a framed guest shell only the live specs open
 vi.mock(
   '#adapters/guest/platform/session/open',
   async () => import('../mocks/session'),
 );
+
+/**
+ * a streaming guest program no spec here reaches: it never starts, and fails
+ * as a lost transport would, after the caller has begun to listen
+ */
+class UnreachedProcess extends EventEmitter implements GuestProcess {
+  public readonly stdin = new PassThrough();
+  public readonly stdout = new PassThrough();
+  public readonly stderr = new PassThrough();
+
+  /**
+   * reports the failure on the next turn
+   * @param argv the program and its arguments
+   */
+  constructor(argv: readonly string[]) {
+    super();
+    queueMicrotask(() =>
+      this.emit('error', new Error(`Unexpected spawn: ${argv.join(' ')}`)),
+    );
+  }
+
+  /** closes its output and reports the exit a killed program would */
+  public kill(): void {
+    this.stdout.end();
+    this.stderr.end();
+    queueMicrotask(() => this.emit('exit', 137));
+  }
+}
 
 /** the profile the installed workstation recorded */
 const PROFILE = profileWith({
@@ -86,11 +117,11 @@ async function installedSprite(
   ready = false,
   measure: string | null = MEASURE,
 ): Promise<{
-  client: SpritesClient;
-  sprite: Sprite;
+  client: SpritesApi;
+  sprite: FilesystemSprite;
   execute: Mock<GuestExecute>;
 }> {
-  const client = new SpritesClient('test-org/1/0abc/0def');
+  const client = new SpritesApi('fm2_test-org-key');
   const agentEnvironment = {
     ok: true,
     serverVersion: '0.0.46-nightly.20261014.3118',
@@ -111,7 +142,7 @@ async function installedSprite(
   });
   const sprite = Object.assign(createFilesystemSprite({ root, execute }), {
     id: 'sprite-temporary',
-    organizationName: 'test-org',
+    organization: 'test-org',
     // set up by this release, so a section run leaves its labels as they are
     labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
       setup: 'ready',
@@ -120,54 +151,45 @@ async function installedSprite(
     }),
     url: 'https://temporary.sprites.app',
     status: 'running',
-    listServices: vi.fn<Sprite['listServices']>(async () =>
-      ready
-        ? [
-            {
-              name: 't3-code',
-              cmd: '/opt/open-agent/drivers/agents/t3/launcher.sh',
-              args: [],
-              needs: [],
-              state: { name: 't3-code', status: 'running' },
-            },
-            {
-              name: 'open-agent-cron',
-              cmd: '/opt/open-agent/update-schedule',
-              args: [],
-              needs: [],
-              state: { name: 'open-agent-cron', status: 'running' },
-            },
-          ]
-        : [],
-    ),
   });
-  serveServiceRegistry(sprite);
-  vi.spyOn(client, 'listAllSprites').mockResolvedValue([sprite]);
+  // Claude's initialization probe streams; its failure leaves the rest
+  vi.spyOn(SpriteGuestChannel.prototype, 'spawn').mockImplementation(
+    ({ program, arguments: args }) => new UnreachedProcess([program, ...args]),
+  );
+  const services = holdServices(sprite);
+  if (ready) {
+    services.set(
+      't3-code',
+      runningService(['/opt/open-agent/drivers/agents/t3/launcher.sh']),
+    );
+    services.set(
+      'open-agent-cron',
+      runningService(['/opt/open-agent/update-schedule']),
+    );
+  }
+  vi.spyOn(client, 'listSprites').mockResolvedValue([sprite]);
   vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
   vi.spyOn(client, 'deleteSprite').mockResolvedValue(undefined);
-  await sprite
-    .filesystem()
-    .writeFile(ENVIRONMENT_PATH, JSON.stringify(environmentOf(PROFILE)));
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(PROFILE)),
+  );
   if (ready) {
     const hooks = (owned: WorkHooks): Record<string, unknown> =>
       mergeWorkHooks(
         {},
         { owned, command: awakeHookCommand({ awakeCommand: AWAKE_COMMAND }) },
       );
-    await sprite.filesystem().mkdir('/home/agent/.claude', { recursive: true });
-    await sprite.filesystem().mkdir('/home/agent/.codex', { recursive: true });
-    await sprite
-      .filesystem()
-      .writeFile(
-        CLAUDE_SETTINGS,
-        JSON.stringify({ hooks: hooks(CLAUDE_WORK_HOOKS) }),
-      );
-    await sprite
-      .filesystem()
-      .writeFile(
-        CODEX_HOOKS,
-        JSON.stringify({ hooks: hooks(CODEX_WORK_HOOKS) }),
-      );
+    await sprite.files.mkdir('/home/agent/.claude', { recursive: true });
+    await sprite.files.mkdir('/home/agent/.codex', { recursive: true });
+    await sprite.files.writeFile(
+      CLAUDE_SETTINGS,
+      JSON.stringify({ hooks: hooks(CLAUDE_WORK_HOOKS) }),
+    );
+    await sprite.files.writeFile(
+      CODEX_HOOKS,
+      JSON.stringify({ hooks: hooks(CODEX_WORK_HOOKS) }),
+    );
   }
 
   return { client, sprite, execute };
@@ -183,8 +205,8 @@ async function installedSprite(
 async function managedSprite(
   root: string,
   pairingCode: string,
-): Promise<{ client: SpritesClient; execute: Mock<GuestExecute> }> {
-  const client = new SpritesClient('test-org/1/0abc/0def');
+): Promise<{ client: SpritesApi; execute: Mock<GuestExecute> }> {
+  const client = new SpritesApi('fm2_test-org-key');
   const execute = vi.fn<GuestExecute>(async () => ({
     stdout: `Token: ${pairingCode}\nExpires: 2099-01-01T00:00:00Z\n`,
     stderr: '',
@@ -194,7 +216,7 @@ async function managedSprite(
     createFilesystemSprite({ root, name: 'primary', execute }),
     {
       id: 'sprite-primary',
-      organizationName: 'test-org',
+      organization: 'test-org',
       labels: [MANAGED_LABEL, SCHEMA_LABEL],
       url: 'https://primary.sprites.app',
       status: 'running',
@@ -202,9 +224,10 @@ async function managedSprite(
   );
   vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
   // pairing reads the recorded agent from the guest environment
-  await sprite
-    .filesystem()
-    .writeFile(ENVIRONMENT_PATH, JSON.stringify(environmentOf(PROFILE)));
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(PROFILE)),
+  );
 
   return { client, execute };
 }
@@ -213,8 +236,8 @@ describe('cmd:show', () => {
   it('should serialize a non-Error SDK rejection as one redacted JSON failure', async () => {
     const privateRejection = 'sdk-private-rejection';
     rememberSecret(privateRejection);
-    vi.stubEnv('SPRITES_API_KEY', 'test-org/1/0abc/0def');
-    vi.spyOn(SpritesClient.prototype, 'getSprite').mockRejectedValueOnce(
+    vi.stubEnv('SPRITES_API_KEY', 'fm2_test-org-key');
+    vi.spyOn(SpritesApi.prototype, 'getSprite').mockRejectedValueOnce(
       privateRejection,
     );
     const result = await runCommand(dependencies, {
@@ -442,8 +465,12 @@ describe('cmd:show', () => {
     const { client, sprite } = await installedSprite(directory.path);
     const secret = 'cor02-service-private-token';
     rememberSecret(secret);
-    vi.mocked(sprite.listServices).mockRejectedValue(
-      new Error(`service list failed ${secret}`),
+    vi.mocked(sprite.api.listServices).mockRejectedValue(
+      apiFailure(
+        'GET /sprites/temporary/services',
+        500,
+        JSON.stringify({ error: `service list failed ${secret}` }),
+      ),
     );
 
     const result = await doctorWorkstation(dependencies, {
@@ -461,7 +488,8 @@ describe('cmd:show', () => {
           probeFailures: [
             {
               probe: 'services',
-              reason: 'Service registry response could not be read.',
+              reason:
+                'Sprites API GET /sprites/temporary/services returned 500: service list failed [REDACTED]',
             },
           ],
           network: { skipped: true },
@@ -506,7 +534,7 @@ describe('cmd:show', () => {
       } else {
         expect(out).toBe('');
         expect(errorOutput.replaceAll(/\s+/g, ' ')).toContain(
-          'Unavailable probes Probe Reason services Service registry response could not be read.',
+          'Unavailable probes services Reason: Sprites API GET /sprites/temporary/services returned 500: service list failed [REDACTED]',
         );
       }
     }
@@ -562,37 +590,53 @@ describe('cmd:show', () => {
       join(tmpdir(), 'open-agent-doctor-cancel-'),
     );
     const { sprite } = await installedSprite(directory.path);
-    const pending =
-      Promise.withResolvers<Awaited<ReturnType<Sprite['listServices']>>>();
-    vi.mocked(sprite.listServices).mockReturnValue(pending.promise);
-    vi.spyOn(SpritesClient.prototype, 'getSprite').mockResolvedValue(sprite);
-    vi.stubEnv('SPRITES_API_KEY', 'test-org/1/0abc/0def');
+    // the service listing reaches the API and stays unanswered until the
+    // operation's signal ends its request
+    vi.mocked(sprite.api.listServices).mockRestore();
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () =>
+              reject(
+                new DOMException('This operation was aborted', 'AbortError'),
+              ),
+            { once: true },
+          );
+        }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(SpritesApi.prototype, 'getSprite').mockResolvedValue(sprite);
+    vi.stubEnv('SPRITES_API_KEY', 'fm2_test-org-key');
     const controller = new AbortController();
     const context = new OperationContext({ signal: controller.signal });
-    try {
-      const resultPromise = runCommand(
-        dependencies,
-        {
-          command: 'doctor',
-          machine: 'temporary',
-          options: { nonInteractive: true, localCredentials: false },
-        },
-        { operation: context },
-      );
-      await vi.waitFor(() =>
-        expect(sprite.listServices).toHaveBeenCalledOnce(),
-      );
-      controller.abort();
-      const result = await resultPromise;
-      expect(result).toMatchObject({
+    const resultPromise = runCommand(
+      dependencies,
+      {
         command: 'doctor',
-        ok: false,
-        error: { code: 'CANCELLED', machineId: 'sprite-temporary' },
-      });
-      expect(resultExitCode(result)).toBe(130);
-    } finally {
-      pending.resolve([]);
-    }
+        machine: 'temporary',
+        options: { nonInteractive: true, localCredentials: false },
+      },
+      { operation: context },
+    );
+    await vi.waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pathname: expect.stringMatching(/\/sprites\/temporary\/services$/),
+        }),
+        expect.anything(),
+      ),
+    );
+    controller.abort();
+    const result = await resultPromise;
+
+    expect(result).toMatchObject({
+      command: 'doctor',
+      ok: false,
+      error: { code: 'CANCELLED', machineId: 'sprite-temporary' },
+    });
+    expect(resultExitCode(result)).toBe(130);
   });
 
   it('should not carry show --yes into termination after selecting a workstation', async () => {
@@ -704,7 +748,7 @@ describe('cmd:show', () => {
     });
     expect(writtenPaths(sprite)).toEqual([]);
     expect(execute).not.toHaveBeenCalled();
-    expect(sprite.listServices).not.toHaveBeenCalled();
+    expect(sprite.api.listServices).not.toHaveBeenCalled();
     expect(client.deleteSprite).not.toHaveBeenCalled();
   }, 15_000);
 
@@ -734,7 +778,7 @@ describe('cmd:show', () => {
     expect(details.result).toMatchObject({ command: 'show', ok: true });
     expect(details.result.data).not.toHaveProperty('inspection');
     expect(details.result.data).not.toHaveProperty('pairing');
-    expect(sprite.listServices).not.toHaveBeenCalled();
+    expect(sprite.api.listServices).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
 
     const inspection = await driveInk(
@@ -756,7 +800,7 @@ describe('cmd:show', () => {
       ok: true,
       data: { inspection: { services: [] } },
     });
-    expect(sprite.listServices).toHaveBeenCalledOnce();
+    expect(sprite.api.listServices).toHaveBeenCalledOnce();
     expect(client.deleteSprite).not.toHaveBeenCalled();
   }, 15_000);
 
@@ -936,9 +980,9 @@ describe('cmd:show', () => {
     expect(human).toContain('2099-01-01T00:00:00Z');
     expect(human.match(/https:\/\/primary\.sprites\.app/gu)).toHaveLength(1);
     expect(human).not.toContain('Pairing URL:');
-    expect(human).not.toContain('test-org/1/0abc/0def');
+    expect(human).not.toContain('fm2_test-org-key');
     expect(diagnostic).toBe('');
-    expect(observed.output).not.toContain('test-org/1/0abc/0def');
+    expect(observed.output).not.toContain('fm2_test-org-key');
     expect(execute).toHaveBeenCalledOnce();
   });
 
@@ -1004,13 +1048,10 @@ describe('provider choice on an existing workstation', () => {
   it.each(['show', 'doctor', 'terminate'] as const)(
     'should answer %s from the provider --provider names without searching the others',
     async (command) => {
-      vi.stubEnv('SPRITES_API_KEY', 'test-org/1/0abc/0def');
+      vi.stubEnv('SPRITES_API_KEY', 'fm2_test-org-key');
       vi.stubEnv('FLY_API_KEY', undefined);
-      const getSprite = vi.spyOn(SpritesClient.prototype, 'getSprite');
-      const listAllSprites = vi.spyOn(
-        SpritesClient.prototype,
-        'listAllSprites',
-      );
+      const getSprite = vi.spyOn(SpritesApi.prototype, 'getSprite');
+      const listSprites = vi.spyOn(SpritesApi.prototype, 'listSprites');
 
       const result = await runCommand(dependencies, {
         command,
@@ -1036,7 +1077,7 @@ describe('provider choice on an existing workstation', () => {
         },
       });
       expect(getSprite).not.toHaveBeenCalled();
-      expect(listAllSprites).not.toHaveBeenCalled();
+      expect(listSprites).not.toHaveBeenCalled();
     },
   );
 

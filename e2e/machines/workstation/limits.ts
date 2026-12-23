@@ -45,4 +45,4 @@ export const READ_TIMEOUT_MS = 120_000;
 export const DEVICE_TIMEOUT_MS = 60_000;
 
 /** interval between network device authorization checks */
-export const DEVICE_POLL_MS = 5_000;
+export const DEVICE_POLL_MS = 5000;

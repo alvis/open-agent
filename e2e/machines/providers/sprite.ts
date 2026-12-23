@@ -1,91 +1,88 @@
-import { APIError, SpritesClient } from '@fly/sprites';
-
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
+import { isSpriteAbsent } from '#adapters/drivers/providers/sprite/failures';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
 } from '#adapters/drivers/providers/sprite/labels';
+import { registry } from '#composition/registry';
 
 import { assertOwnedWorkstation } from '../ownership';
 
-import { REQUEST_TIMEOUT_MS } from './limits';
 import { guestOutput } from './output';
-
-import type { Sprite } from '@fly/sprites';
 
 import type { MachineProvider, MachineProviderOptions } from '../providers';
 
-type SpriteLookup = (name: string) => Promise<Sprite>;
+/**
+ * maximum time allowed for one guest check: a Sprite reads its root disk
+ * slowly until its cache is warm, and a check walking a whole tree, such as a
+ * `find` over `/usr`, can then take over a minute
+ */
+const GUEST_CHECK_TIMEOUT_MS = 180_000;
 
-const SPRITE_SOCKET = '/.sprite/api.sock';
-const AWAKE_TASK = 'open-agent-awake';
-const NOT_FOUND_STATUS = 404;
-const SERVER_ERROR_STATUS = 500;
-const LOOKUP_ATTEMPTS = 4;
-const LOOKUP_RETRY_MS = 5_000;
+type SpriteDriver = ReturnType<
+  (typeof registry.providers)['sprite']['authenticate']
+>;
 
 /**
- * adapts the Fly Sprites SDK to the provider contract
- * @param options Sprites management token and redaction
- * @returns Sprite provider adapter
+ * adapts the Sprites API through the product's own client, whose guest
+ * channel reaches the Sprite as root, to the provider contract
+ * @param options Sprites API key and redaction
+ * @returns Sprites provider adapter
  */
 export function createSpriteProvider(
   options: MachineProviderOptions,
 ): MachineProvider {
   const { token, redact } = options;
-  const client = new SpritesClient(token, { timeout: REQUEST_TIMEOUT_MS });
-
-  // a lookup changes nothing, so a transient management API failure is retried
-  const lookup = async (name: string): Promise<Sprite> => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await client.getSprite(name);
-      } catch (error) {
-        if (attempt >= LOOKUP_ATTEMPTS || !isTransient(error)) {
-          throw error;
-        }
-        await new Promise((resolve) => setTimeout(resolve, LOOKUP_RETRY_MS));
-      }
-    }
-  };
-
+  const api = new SpritesApi(token);
+  const driver = registry.providers.sprite.authenticate({
+    credential: token,
+    restorableServices: [],
+  });
   const execute = async (name: string, script: string): Promise<string> => {
-    const sprite = await lookup(name);
-    const result = await sprite.execFile('/bin/sh', ['-c', script], {
-      timeout: REQUEST_TIMEOUT_MS,
+    const channel = await driver.openGuest(await driver.get(name));
+    const result = await channel.exec({
+      program: '/bin/sh',
+      arguments: ['-c', script],
+      timeoutMs: GUEST_CHECK_TIMEOUT_MS,
     });
 
     return guestOutput(result, redact);
   };
 
   return {
-    ...spriteInventory(client, lookup),
-    ...spriteGuest(lookup, execute),
-    ...spriteState(lookup, execute),
+    ...spriteInventory(api),
+    ...spriteState(api),
     execute,
+    /**
+     * reads the Sprite's labels and guest state paths
+     * @param name exact workstation name
+     * @returns provider identity and guest state paths
+     */
+    async inspectIdentity(name) {
+      const { labels } = await api.getSprite(name);
+      const listing = await execute(
+        name,
+        'find /opt /etc/cron.d /home/agent/.config /var/lock -mindepth 1 -maxdepth 1',
+      );
+
+      return {
+        labels,
+        requiredLabels: [MANAGED_LABEL, SCHEMA_LABEL],
+        guestPaths: listing.split('\n').filter(Boolean),
+        schedule: await execute(name, 'cat /etc/cron.d/open-agent'),
+      };
+    },
+    snapshotServices: createServiceReader(api, driver, execute),
   };
 }
 
 /**
- * tells whether a management API failure may pass on its own: a server
- * error, or a request that never got an answer
- * @param error what the SDK threw
- * @returns true when a retry may succeed
- */
-function isTransient(error: unknown): boolean {
-  return error instanceof APIError
-    ? (error.statusCode ?? SERVER_ERROR_STATUS) >= SERVER_ERROR_STATUS
-    : error instanceof Error;
-}
-
-/**
  * supplies Sprite listing, presence, and owned deletion
- * @param client management API client
- * @param lookup retrying read-only lookup
+ * @param api Sprites client
  * @returns inventory operations
  */
 function spriteInventory(
-  client: SpritesClient,
-  lookup: SpriteLookup,
+  api: SpritesApi,
 ): Pick<
   MachineProvider,
   'name' | 'listWorkstations' | 'hasWorkstation' | 'deleteWorkstation'
@@ -98,7 +95,7 @@ function spriteInventory(
      * @returns matching workstation names
      */
     async listWorkstations(prefix) {
-      const sprites = await client.listAllSprites(prefix);
+      const sprites = await api.listSprites({ prefix });
 
       return sprites
         .map((sprite) => sprite.name)
@@ -110,13 +107,10 @@ function spriteInventory(
      * @returns true when the provider finds the Sprite
      */
     async hasWorkstation(name) {
-      return lookup(name).then(
+      return api.getSprite(name).then(
         (sprite) => sprite.name === name,
         (error: unknown) => {
-          if (
-            error instanceof APIError &&
-            error.statusCode === NOT_FOUND_STATUS
-          ) {
+          if (isSpriteAbsent(error)) {
             return false;
           }
           throw error;
@@ -130,96 +124,35 @@ function spriteInventory(
      * @returns when deletion completes
      */
     async deleteWorkstation(name, scope) {
-      const sprite = await lookup(name);
+      const sprite = await api.getSprite(name);
       assertOwnedWorkstation(
         { name: sprite.name, labels: sprite.labels },
         { name, scope, label: MANAGED_LABEL },
       );
-      await client.deleteSprite(name);
+      await api.deleteSprite(name);
     },
   };
 }
 
 /**
- * observes managed identity and supervised services inside a Sprite
- * @param lookup retrying read-only lookup
- * @param execute redacted guest shell execution
- * @returns guest inspection operations
- */
-function spriteGuest(
-  lookup: SpriteLookup,
-  execute: MachineProvider['execute'],
-): Pick<MachineProvider, 'inspectIdentity' | 'snapshotServices'> {
-  return {
-    /**
-     * reads the Sprite's managed labels and guest state paths
-     * @param name exact workstation name
-     * @returns provider identity and guest state paths
-     */
-    async inspectIdentity(name) {
-      const sprite = await lookup(name);
-      const listing = await execute(
-        name,
-        'find /opt /etc/cron.d /home/agent/.config /var/lock -mindepth 1 -maxdepth 1',
-      );
-
-      return {
-        labels: sprite.labels,
-        requiredLabels: [MANAGED_LABEL, SCHEMA_LABEL],
-        guestPaths: listing.split('\n').filter(Boolean),
-        schedule: await execute(name, 'cat /etc/cron.d/open-agent'),
-      };
-    },
-    /**
-     * lists the Sprite's supervised services and process details
-     * @param name exact workstation name
-     * @returns ordered service process snapshots
-     */
-    async snapshotServices(name) {
-      const sprite = await lookup(name);
-
-      return (await sprite.listServices())
-        .map((service) => ({
-          name: service.name,
-          status: service.state?.status ?? 'unknown',
-          needs: service.needs,
-          pid: service.state?.pid,
-          startedAt: service.state?.startedAt,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-    },
-  };
-}
-
-/**
- * observes run state, public URL, and the native awake task
- * @param lookup retrying read-only lookup
- * @param execute redacted guest shell execution
+ * observes run state, public URL, and the keep-awake lease through the
+ * management API, none of which wakes the Sprite or keeps it awake
+ * @param api Sprites client
  * @returns state inspection operations
  */
 function spriteState(
-  lookup: SpriteLookup,
-  execute: MachineProvider['execute'],
+  api: SpritesApi,
 ): Pick<MachineProvider, 'readRunState' | 'readUrl' | 'readAwakeTask'> {
   return {
     /**
-     * reads the Sprite's current run state and transition times
+     * reads the Sprite's current status; the API reports no transition times
      * @param name exact workstation name
-     * @returns run state, or nothing before the first running transition
+     * @returns provider status with no transition timestamps
      */
     async readRunState(name) {
-      const { status, lastRunningAt, lastWarmingAt } = await lookup(name);
-      if (!status || !lastRunningAt) {
-        return undefined;
-      }
+      const { status } = await api.getSprite(name);
 
-      return {
-        status,
-        lastRunningAt: new Date(lastRunningAt).toISOString(),
-        lastWarmingAt: lastWarmingAt
-          ? new Date(lastWarmingAt).toISOString()
-          : undefined,
-      };
+      return { status, lastRunningAt: undefined, lastWarmingAt: undefined };
     },
     /**
      * reads the Sprite's public URL
@@ -227,7 +160,7 @@ function spriteState(
      * @returns public URL
      */
     async readUrl(name) {
-      const { url } = await lookup(name);
+      const { url } = await api.getSprite(name);
       if (!url) {
         throw new Error(`${name} has no public URL`);
       }
@@ -235,30 +168,95 @@ function spriteState(
       return url;
     },
     /**
-     * reads the managed awake task expiry from the Sprite socket
+     * reads when the Sprite's keep-awake lease ends; the lease's idle policy
+     * is not read, as the API reports `auto_idle: true` whatever it is
      * @param name exact workstation name
-     * @returns expiry timestamp when the task exists
+     * @returns expiry timestamp while a lease is held
      */
     async readAwakeTask(name) {
-      // curl -s prints nothing when the socket does not answer
-      const text = (
-        await execute(
-          name,
-          `/usr/bin/sudo -n runuser -u agent -- curl -s --max-time 5 --unix-socket ${SPRITE_SOCKET} http://sprite/v1/tasks`,
-        )
-      ).trim();
-      if (text === '') {
-        throw new Error(
-          `The Sprite API socket ${SPRITE_SOCKET} of ${name} answered the task listing with nothing`,
-        );
-      }
-      const reply = JSON.parse(text) as {
-        tasks?: Array<{ name: string } & Record<'expires_at', string>>;
-      };
-      const { expires_at: expiresAt } =
-        reply.tasks?.find((task) => task.name === AWAKE_TASK) ?? {};
+      const { keepAwakeUntilMs } = await api.getKeepAwake(name);
 
-      return expiresAt;
+      return keepAwakeUntilMs !== undefined && keepAwakeUntilMs > Date.now()
+        ? new Date(keepAwakeUntilMs).toISOString()
+        : undefined;
     },
   };
+}
+
+/**
+ * lists the processes the Sprite's init started directly, which is where it
+ * starts every service, as `pid<TAB>start time<TAB>command line`; the start
+ * time is UTC ISO 8601 to the second; a service is matched by its argv
+ * joined with spaces, which holds while no service argument contains a space
+ * and no two services share an argv
+ */
+const SERVICE_PROCESS_SCRIPT = String.raw`ps -eo pid=,ppid=,args= | while read -r pid ppid args; do
+  test "$ppid" = 0 || continue
+  started=$(date -u -d "$(ps -o lstart= -p "$pid")" +%Y-%m-%dT%H:%M:%SZ) || continue
+  printf '%s\t%s\t%s\n' "$pid" "$started" "$args"
+done`;
+
+/** a process the Sprite's init started */
+interface InitChild {
+  /** its process id */
+  pid: number;
+  /** when it started, in UTC ISO 8601 */
+  startedAt: string;
+}
+
+/**
+ * reads supervised services with their process ids and start times; the
+ * Sprites runtime reports neither, so each is the process the Sprite's init
+ * runs with the service's exact command line
+ * @param api Sprites client
+ * @param driver authenticated Sprites driver
+ * @param execute runs a script on the Sprite as root
+ * @returns the service snapshot operation
+ */
+function createServiceReader(
+  api: SpritesApi,
+  driver: SpriteDriver,
+  execute: MachineProvider['execute'],
+): MachineProvider['snapshotServices'] {
+  return async (name) => {
+    const channel = await driver.openGuest(await driver.get(name));
+    const services = await channel.services.list();
+    const processes = parseInitChildren(
+      await execute(name, SERVICE_PROCESS_SCRIPT),
+    );
+
+    return (
+      await Promise.all(
+        services.map(async (service) => {
+          const { process } = await api.getService(name, service.name);
+          const found = processes.get(process?.argv?.join(' ') ?? '');
+
+          return {
+            name: service.name,
+            status: service.status ?? 'unknown',
+            needs: [...service.needs],
+            pid: found?.pid,
+            startedAt: found?.startedAt,
+          };
+        }),
+      )
+    ).sort((a, b) => a.name.localeCompare(b.name));
+  };
+}
+
+/**
+ * indexes the init's children by command line
+ * @param output lines the process script printed
+ * @returns each process by its command line
+ */
+function parseInitChildren(output: string): Map<string, InitChild> {
+  return new Map(
+    output.split('\n').flatMap((line) => {
+      const [pid, startedAt, ...args] = line.split('\t');
+
+      return pid && startedAt && args.length > 0
+        ? [[args.join('\t'), { pid: Number(pid), startedAt }] as const]
+        : [];
+    }),
+  );
 }

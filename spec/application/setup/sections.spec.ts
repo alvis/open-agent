@@ -24,6 +24,7 @@ import { dependencies, dependenciesWith } from '../../mocks/dependencies';
 import {
   createFilesystemSprite,
   holdServices,
+  runningService,
   workstationOf,
 } from '../../mocks/sprites';
 
@@ -127,7 +128,7 @@ describe('fn:setupAgent', () => {
       pairing: { status: 'not requested' },
     });
     expect(context.mutation.started).toBe(true);
-    const calls = vi.mocked(sprite.execFile).mock.calls;
+    const calls = vi.mocked(sprite.exec).mock.calls;
     expect(calls.filter(([, args]) => args?.includes('pair'))).toHaveLength(0);
 
     context.options = { withPairCode: true };
@@ -519,13 +520,7 @@ describe('fn:stopService', () => {
     );
     const sprite = createFilesystemSprite({ root: directory.path });
     const services = holdServices(sprite);
-    services.set('agent-service', {
-      name: 'agent-service',
-      cmd: '/bin/true',
-      args: [],
-      needs: [],
-      state: { name: 'agent-service', status: 'running' },
-    });
+    services.set('agent-service', runningService(['/bin/true']));
     const { connection } = workstationOf(sprite);
     const guest = await connection.guest();
     vi.spyOn(guest.services, 'stop').mockResolvedValue(false);
@@ -534,7 +529,7 @@ describe('fn:stopService', () => {
       code: 'PROVIDER',
       message: expect.stringContaining('agent-service'),
     });
-    expect(services.get('agent-service')?.state?.status).toBe('running');
+    expect(services.get('agent-service')?.runtime.running).toBe(true);
     await connection.close();
   });
 });

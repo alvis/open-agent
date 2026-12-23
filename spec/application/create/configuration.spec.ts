@@ -27,13 +27,13 @@ import {
   providerOf,
 } from '../../mocks/sprites';
 
-import type { Sprite } from '@fly/sprites';
-
 import type { ConfigureNewWorkstationParams } from '#application/create/configuration';
 import type { ApplicationDependencies } from '#application/ports/dependencies';
 import type { Interaction } from '#application/ports/interaction';
 import type { SetupSession } from '#application/ports/session';
 import type { WorkstationProfile } from '#domain/profile';
+
+import type { FilesystemSprite } from '../../mocks/sprites';
 
 // the install plan is a guest run; only the configuration it hands over is under test
 vi.mock(
@@ -69,11 +69,11 @@ const plugins = resolvePluginActions(normalizePluginOptions({}));
 const profile = { ...DISABLED_NETWORK_PROFILE, harnesses: [] };
 
 /**
- * stands in for the root setup session over the SDK mock
- * @param sprite SDK mock the session reaches
+ * stands in for the root setup session over the Sprite stand-in
+ * @param sprite Sprite stand-in the session reaches
  * @returns a session that hands out the mock's guest channel
  */
-function connectionOf(sprite: Sprite): SetupSession {
+function connectionOf(sprite: FilesystemSprite): SetupSession {
   const channel = guestOf(sprite);
   const root = standInSession(channel);
 
@@ -156,7 +156,7 @@ describe('fn:configureNewWorkstation', () => {
     };
 
     await configureNewWorkstation(recordingDependencies(calls), {
-      provider: providerOf(sprite.client),
+      provider: providerOf(sprite.api),
       connection: connectionOf(sprite),
       configuration,
     });
@@ -172,7 +172,7 @@ describe('fn:configureNewWorkstation', () => {
     const calls: string[] = [];
 
     await configureNewWorkstation(recordingDependencies(calls), {
-      provider: providerOf(sprite.client),
+      provider: providerOf(sprite.api),
       connection: connectionOf(sprite),
       configuration: { hostname: 'box', profile, runtimeEnv: {}, plugins },
     });
@@ -250,7 +250,7 @@ describe('fn:configureNewWorkstation', () => {
       const guest = await configureNewWorkstation(
         recordingDependencies(calls),
         {
-          provider: providerOf(sprite.client),
+          provider: providerOf(sprite.api),
           connection,
           interaction: progressOf(messages),
           configuration: {
@@ -334,7 +334,7 @@ describe('fn:configureNewWorkstation', () => {
       });
 
     const guest = await configureNewWorkstation(wired, {
-      provider: providerOf(sprite.client),
+      provider: providerOf(sprite.api),
       connection,
       configuration: {
         hostname: 'box',

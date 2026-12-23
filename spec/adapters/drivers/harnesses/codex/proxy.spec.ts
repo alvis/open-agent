@@ -67,7 +67,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const prior = {
       model: 'user-model',
       model_provider: 'openai',
@@ -154,7 +154,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const prior = {
       model: 'user-model',
       model_provider: 'openai',
@@ -201,7 +201,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
 
     await configureCodex(guestOf(sprite), {});
 
@@ -250,7 +250,7 @@ describe('Codex native configuration', () => {
         join(tmpdir(), 'open-agent-codex-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      const filesystem = sprite.filesystem();
+      const filesystem = sprite.files;
 
       await filesystem.mkdir('/home/agent/.codex', { recursive: true });
       const conflict = stringify({
@@ -275,7 +275,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/home/agent/.codex', { recursive: true });
 
     await filesystem.writeFile(CODEX_CONFIG, '[unterminated');
@@ -298,7 +298,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-containers-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const prior = {
       model_providers: { cliproxyapi: { auth: {} } },
       features: {},
@@ -335,7 +335,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-registry-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/home/agent/.codex', { recursive: true });
 
     for (const registry of [{}, { other: { name: 'User provider' } }]) {
@@ -369,7 +369,7 @@ describe('Codex native configuration', () => {
       join(tmpdir(), 'open-agent-codex-reconfigure-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await configureCodex(guestOf(sprite), {
       proxy: routeOf('https://proxy.example', 'first-key'),
     });
@@ -401,7 +401,7 @@ describe('Codex native configuration', () => {
       root: directory.path,
       execute: createNativeCommandExecutor([inventory, inventory]),
     });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const readiness = async (): Promise<unknown> => {
       const { configuration } = await inspectCodex(guestOf(sprite));
 

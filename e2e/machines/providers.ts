@@ -25,7 +25,7 @@ export interface WorkstationIdentity {
 
 /** what the provider reports about one supervised service process */
 export interface ServiceProcess {
-  /** service name */
+  /** the supervisor's identifier for the service */
   name: string;
   /** current status */
   status: string;

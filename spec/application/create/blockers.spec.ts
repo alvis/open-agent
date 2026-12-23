@@ -10,7 +10,7 @@ import type { ResolvedInputs } from '#application/input/types';
 
 const invalidName = {
   name: 'invalid workstation',
-  providerToken: 'test-org/1234/0123abcd/4567ef89',
+  providerToken: 'fm2_test-org-key',
   profile: DISABLED_NETWORK_PROFILE,
   runtimeEnv: {},
   sources: {},
