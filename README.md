@@ -15,6 +15,8 @@ _Run a coding agent on a Fly Sprite or Fly Machine that sleeps when idle, wakes 
 
 </div>
 
+https://github.com/user-attachments/assets/bc0c8105-ab43-4169-9228-a9864ff24126
+
 > 🧩 **Built on [T3 Code](https://github.com/pingdotgg/t3code), [Fly Sprites](https://sprites.dev/), [Fly Machines](https://fly.io/docs/machines/) and [Tailscale](https://tailscale.com/).** `open-agent` provisions the machine through the Sprites API or the Fly Machines API and flyctl, installs and serves the router client, configures the Claude Code and Codex harnesses in their own native formats, and keeps the machine maintained, asleep when idle and awake while the agent works.
 
 <br/>
@@ -99,23 +101,23 @@ A coding agent on your laptop stops when the lid closes, and putting one on a re
 | ✅ Supported | ⚠️ Partial (see note) | ❌ Unsupported | 🔜 Planned |
 | ------------ | --------------------- | -------------- | ---------- |
 
-| Capability                     | Support | Notes                                                                                                                                                                 |
-| ------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T3 Code router client (`t3`)   | ✅      | The sole public HTTP service; `stable` or `nightly` channel; a requested pairing code is attached to its URL                                                          |
-| Other ACP clients              | 🔜      | Planned as further router clients beside T3 Code; router clients are pluggable drivers                                                                                |
-| Claude Code harness (`claude`) | ✅      | Native settings, hooks and plugins; optional direct CLIProxyAPI routing                                                                                               |
-| Codex harness (`codex`)        | ✅      | Native settings, hooks and plugins, kept separate from Claude's; optional direct CLIProxyAPI routing                                                                  |
-| Auto-suspend                   | ⚠️      | Harness heartbeat hooks and managed setup/update holds; arbitrary shells and tools can bypass hooks                                                                   |
-| Auto-wake on HTTP traffic      | ✅      | Every provider wakes a sleeping machine on a request to its URL; only traffic-wakeable providers offer it                                                             |
-| Persistent storage             | ✅      | Sprite disk; Fly Machine volume holding homes, tools, open-agent state and the apt cache                                                                              |
-| Storage growth                 | ⚠️      | Fly Machine: grows automatically before it fills and on request with `setup --storage`, up to 500 GB; Sprite: on request only, up to 1024 GB, with a restart          |
-| Tailscale private network      | ✅      | Joins your tailnet to reach your other machines privately; device cleanup on terminate                                                                                |
-| Exit-node routing              | ✅      | Optional; requires an existing approved exit node and permitted access                                                                                                |
-| Existing CLIProxyAPI hub       | ✅      | Optional client configuration, reachable inside your tailnet; open-agent does not host a new hub                                                                      |
-| No private network (`none`)    | ✅      | Default without network input; installs no network tool and registers no network service                                                                              |
+| Capability                     | Support | Notes                                                                                                                                                                          |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T3 Code router client (`t3`)   | ✅      | The sole public HTTP service; `stable` or `nightly` channel; a requested pairing code is attached to its URL                                                                   |
+| Other ACP clients              | 🔜      | Planned as further router clients beside T3 Code; router clients are pluggable drivers                                                                                         |
+| Claude Code harness (`claude`) | ✅      | Native settings, hooks and plugins; optional direct CLIProxyAPI routing                                                                                                        |
+| Codex harness (`codex`)        | ✅      | Native settings, hooks and plugins, kept separate from Claude's; optional direct CLIProxyAPI routing                                                                           |
+| Auto-suspend                   | ⚠️      | Harness heartbeat hooks and managed setup/update holds; arbitrary shells and tools can bypass hooks                                                                            |
+| Auto-wake on HTTP traffic      | ✅      | Every provider wakes a sleeping machine on a request to its URL; only traffic-wakeable providers offer it                                                                      |
+| Persistent storage             | ✅      | Sprite disk; Fly Machine volume holding homes, tools, open-agent state and the apt cache                                                                                       |
+| Storage growth                 | ⚠️      | Fly Machine: grows automatically before it fills and on request with `setup --storage`, up to 500 GB; Sprite: on request only, up to 1024 GB, with a restart                   |
+| Tailscale private network      | ✅      | Joins your tailnet to reach your other machines privately; device cleanup on terminate                                                                                         |
+| Exit-node routing              | ✅      | Optional; requires an existing approved exit node and permitted access                                                                                                         |
+| Existing CLIProxyAPI hub       | ✅      | Optional client configuration, reachable inside your tailnet; open-agent does not host a new hub                                                                               |
+| No private network (`none`)    | ✅      | Default without network input; installs no network tool and registers no network service                                                                                       |
 | Fly Sprites (`sprite`)         | ✅      | Sprites API through the official `@fly/sprites` SDK; authenticated provider operations and live machine discovery; one 8 CPU, 16 GB size that suspends with its processes kept |
-| Fly Machines (`fly-machine`)   | ✅      | Machines API and `fly ssh console`; one app, machine and volume per workstation; resizable                                                                            |
-| GitHub authentication          | ✅      | Separate protected native credentials for T3’s `agent` account and a Sprite’s `sprite` account                                                                        |
+| Fly Machines (`fly-machine`)   | ✅      | Machines API and `fly ssh console`; one app, machine and volume per workstation; resizable                                                                                     |
+| GitHub authentication          | ✅      | Separate protected native credentials for T3’s `agent` account and a Sprite’s `sprite` account                                                                                 |
 
 The CLI runs on your computer and requires Node.js 24+. Windows terminals and screen readers are not yet verified.
 
