@@ -15,13 +15,13 @@ describe('fn:readSelectedPlugins', () => {
       join(tmpdir(), 'open-agent-invalid-selection-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
     for (const source of [
       '{private-body',
       '{"id":"incorrect"}',
       '["valid@market",1]',
     ]) {
-      await sprite.filesystem().writeFile(CLAUDE_PLUGIN_STATE, source);
+      await sprite.files.writeFile(CLAUDE_PLUGIN_STATE, source);
 
       await expect(
         readSelectedPlugins(guestOf(sprite), CLAUDE_PLUGIN_STATE),

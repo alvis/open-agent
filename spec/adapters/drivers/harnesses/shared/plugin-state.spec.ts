@@ -29,7 +29,7 @@ import {
   guestOf,
 } from '../../../../mocks/sprites';
 
-import type { ExecResult, Sprite } from '@fly/sprites';
+import type { GuestExecResult } from '#application/ports/guest-channel';
 
 const inventories = { claude: CLAUDE_INVENTORY, codex: CODEX_INVENTORY };
 const applyClaudePlugins = claudePlugins.apply;
@@ -169,7 +169,7 @@ describe('fn:marketplaces', () => {
 });
 
 const boundary = {
-  execFile: async (file: string, args: string[] = []): Promise<ExecResult> => {
+  exec: async (file: string, args: string[] = []): Promise<GuestExecResult> => {
     const harness = args.includes('claude')
       ? 'claude'
       : args.includes('codex')
@@ -199,7 +199,7 @@ const boundary = {
 
     return executeNativeConfiguration(file, args);
   },
-} satisfies Partial<Sprite>;
+};
 
 describe('independent native plugin selection', () => {
   it('should persist only each harness selected identities and preserve unrelated Codex plugin settings', async () => {
@@ -208,9 +208,9 @@ describe('independent native plugin selection', () => {
     );
     const sprite = createFilesystemSprite({
       root: directory.path,
-      execute: boundary.execFile,
+      execute: boundary.exec,
     });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/home/agent/.codex', { recursive: true });
     await filesystem.mkdir('/opt/open-agent', { recursive: true });
     await filesystem.writeFile(

@@ -2,7 +2,7 @@ import { mkdtempDisposable, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import '#adapters/drivers/harnesses/claude';
 import {
@@ -23,6 +23,7 @@ import { routeOf } from '../../../../mocks/proxy-route';
 import {
   createFilesystemSprite,
   createNativeCommandExecutor,
+  failedGuestProcess,
   guestOf,
 } from '../../../../mocks/sprites';
 
@@ -52,7 +53,7 @@ describe('Claude native configuration', () => {
       join(tmpdir(), 'open-agent-claude-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
 
     await configureClaude(guestOf(sprite), {});
     const base =
@@ -85,7 +86,7 @@ describe('Claude native configuration', () => {
       join(tmpdir(), 'open-agent-claude-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const unrelatedHook = {
       hooks: [{ type: 'command', command: 'user-command' }],
     };
@@ -152,7 +153,7 @@ describe('Claude native configuration', () => {
       join(tmpdir(), 'open-agent-claude-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     await filesystem.mkdir('/home/agent/.claude', { recursive: true });
     await filesystem.writeFile(
       CLAUDE_SETTINGS,
@@ -215,7 +216,7 @@ describe('Claude native configuration', () => {
       join(tmpdir(), 'open-agent-claude-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
 
     await filesystem.mkdir('/home/agent/.claude', { recursive: true });
     const conflict = JSON.stringify({ env: { ANTHROPIC_API_KEY: 'user-key' } });
@@ -246,7 +247,7 @@ describe('Claude native configuration', () => {
         join(tmpdir(), 'open-agent-claude-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      const filesystem = sprite.filesystem();
+      const filesystem = sprite.files;
       await filesystem.mkdir('/home/agent/.claude', { recursive: true });
 
       await filesystem.writeFile(CLAUDE_SETTINGS, source);
@@ -277,11 +278,9 @@ describe('Claude native configuration', () => {
         join(tmpdir(), 'open-agent-claude-hooks-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      await sprite
-        .filesystem()
-        .mkdir('/home/agent/.claude', { recursive: true });
+      await sprite.files.mkdir('/home/agent/.claude', { recursive: true });
       const original = JSON.stringify({ hooks, userSetting: 'retained' });
-      await sprite.filesystem().writeFile(CLAUDE_SETTINGS, original);
+      await sprite.files.writeFile(CLAUDE_SETTINGS, original);
 
       await expect(configureClaude(guestOf(sprite), {})).rejects.toEqual(
         expect.objectContaining({ code: 'INPUT' }),
@@ -304,7 +303,8 @@ describe('Claude native configuration', () => {
       root: directory.path,
       execute: createNativeCommandExecutor([inventory, inventory]),
     });
-    const filesystem = sprite.filesystem();
+    vi.spyOn(guestOf(sprite), 'spawn').mockImplementation(failedGuestProcess);
+    const filesystem = sprite.files;
     const readiness = async (): Promise<unknown> => {
       const { configuration } = await inspectClaude(guestOf(sprite));
 

@@ -35,6 +35,33 @@ describe('fn:toolSteps', () => {
     );
   });
 
+  it('should keep an installed package with an unmasked vendor service out of place', () => {
+    const vendor = {
+      kind: 'system',
+      family: 'debian',
+      packages: ['cron'],
+      vendorServices: ['cron.service'],
+    } satisfies SystemToolSource;
+    const cron = {
+      ...tool,
+      name: 'cron',
+      sources: [vendor],
+    } satisfies ToolSpec;
+
+    const [step] = toolSteps(
+      [{ tool: cron.name, source: vendor }],
+      [cron],
+      context,
+    );
+
+    expect(step?.check?.argv.at(-1)).toMatch(
+      /'oa_pkg_installed' 'cron' && 'oa_service_masked' 'cron\.service'$/u,
+    );
+    expect(step?.apply.argv.at(-1)).toMatch(
+      /'oa_mask_service' 'cron\.service' && 'oa_pkg_install' 'cron'$/u,
+    );
+  });
+
   it('should reject a repository without an entry for the system source family', () => {
     expect(() =>
       toolSteps([{ tool: tool.name, source }], [tool], context),

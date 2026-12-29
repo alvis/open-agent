@@ -1,6 +1,6 @@
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   SCHEMA_LABEL,
@@ -13,9 +13,11 @@ import {
 
 import { driveInk } from '../fixtures/ink';
 import { dependencies } from '../mocks/dependencies';
-import { providerOf } from '../mocks/sprites';
+import { providerOf, spriteNamed } from '../mocks/sprites';
 
 import type { ProviderAvailability } from '#application/inspection';
+
+import type { FilesystemSprite } from '../mocks/sprites';
 
 /**
  * a real provider adapter backed by controlled Sprite SDK list and get calls
@@ -24,14 +26,14 @@ import type { ProviderAvailability } from '#application/inspection';
  * listed sprite
  */
 function spritesOf(
-  listed: Sprite[],
+  listed: FilesystemSprite[],
   fetched = listed[0],
 ): {
-  client: SpritesClient;
+  client: SpritesApi;
   provider: ReturnType<typeof providerOf>;
 } {
-  const client = new SpritesClient('test-org/1/0abc/0def');
-  vi.spyOn(client, 'listAllSprites').mockImplementation(async () => listed);
+  const client = new SpritesApi('fm2_test-org-key');
+  vi.spyOn(client, 'listSprites').mockImplementation(async () => listed);
   vi.spyOn(client, 'getSprite').mockImplementation(async () => {
     if (!fetched) {
       throw new Error('No Sprite was configured for lookup');
@@ -51,12 +53,10 @@ function spritesOf(
 function spriteOf(
   name: string,
   labels = [MANAGED_LABEL, SCHEMA_LABEL],
-): Sprite {
-  const client = new SpritesClient('test-org/1/0abc/0def');
-
-  return Object.assign(new Sprite(name, client), {
+): FilesystemSprite {
+  return Object.assign(spriteNamed(name), {
     id: `sprite-${name}`,
-    organizationName: 'test-org',
+    organization: 'test-org',
     labels,
     url: `https://${name}.sprites.app`,
     status: 'running',
@@ -101,7 +101,7 @@ describe('fn:listWorkstations', () => {
       },
     });
     expect(result).toHaveProperty('data.machines.0.newerRelease', undefined);
-    expect(client.listAllSprites).toHaveBeenCalledOnce();
+    expect(client.listSprites).toHaveBeenCalledOnce();
     expect(client.getSprite).not.toHaveBeenCalled();
     expect(openGuest).not.toHaveBeenCalled();
   });
@@ -146,7 +146,7 @@ describe('fn:listWorkstations', () => {
         ],
       },
     });
-    expect(client.listAllSprites).toHaveBeenCalledOnce();
+    expect(client.listSprites).toHaveBeenCalledOnce();
     expect(client.getSprite).not.toHaveBeenCalled();
   });
 
@@ -197,7 +197,7 @@ describe('fn:listWorkstations', () => {
 
   it('should report an SDK list failure as an unavailable provider', async () => {
     const { client, provider } = spritesOf([]);
-    vi.mocked(client.listAllSprites).mockRejectedValueOnce(
+    vi.mocked(client.listSprites).mockRejectedValueOnce(
       new Error('SDK list failed'),
     );
 
@@ -213,7 +213,7 @@ describe('fn:listWorkstations', () => {
         details: ['sprite: SDK list failed'],
       },
     });
-    expect(client.listAllSprites).toHaveBeenCalledOnce();
+    expect(client.listSprites).toHaveBeenCalledOnce();
     expect(client.getSprite).not.toHaveBeenCalled();
   });
 });
@@ -229,7 +229,7 @@ describe('fn:selectManagedMachine', () => {
         release: 'metadata',
       }),
     ).rejects.toMatchObject({ code: 'INPUT' });
-    expect(client.listAllSprites).not.toHaveBeenCalled();
+    expect(client.listSprites).not.toHaveBeenCalled();
     expect(client.getSprite).not.toHaveBeenCalled();
   });
 
@@ -248,7 +248,7 @@ describe('fn:selectManagedMachine', () => {
 
     expect(observed.result).toMatchObject({ code: 'PROVIDER' });
     expect(observed.matchedSteps).toBe(0);
-    expect(client.listAllSprites).toHaveBeenCalledOnce();
+    expect(client.listSprites).toHaveBeenCalledOnce();
     expect(client.getSprite).not.toHaveBeenCalled();
   });
 
@@ -276,7 +276,7 @@ describe('fn:selectManagedMachine', () => {
       name: 'chosen',
       organization: 'test-org',
     });
-    expect(client.listAllSprites).toHaveBeenCalledOnce();
+    expect(client.listSprites).toHaveBeenCalledOnce();
     expect(client.getSprite).toHaveBeenCalledExactlyOnceWith('chosen');
   }, 15_000);
 });

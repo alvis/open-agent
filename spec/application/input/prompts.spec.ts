@@ -363,7 +363,7 @@ describe('fn:resolveInteractiveInputs', () => {
 
         return input.providerToken;
       },
-      [{ waitFor: 'Sprites API token', input: ['Bad_Name', '\r'] }],
+      [{ waitFor: 'Sprites API key', input: ['Bad_Name', '\r'] }],
     );
 
     expect(observed.matchedSteps, observed.output).toBe(1);

@@ -62,8 +62,8 @@ describe('fn:applyCodexPlugins', () => {
     );
     const sprite = createFilesystemSprite({ root: directory.path, execute });
     const selection = JSON.stringify(['previous@market']);
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().writeFile(CODEX_PLUGIN_STATE, selection);
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.writeFile(CODEX_PLUGIN_STATE, selection);
 
     await expect(
       applyCodexPlugins(guestOf(sprite), {
@@ -176,7 +176,7 @@ describe('fn:applyCodexPlugins', () => {
       },
     ]);
     const sprite = createFilesystemSprite({ root: directory.path, execute });
-    const filesystem = sprite.filesystem();
+    const filesystem = sprite.files;
     const prior = {
       model: 'user-model',
       plugins: {
@@ -253,8 +253,8 @@ describe('fn:applyCodexPlugins', () => {
       root: directory.path,
       execute: createNativeCommandExecutor([...listings, ...listings]),
     });
-    await sprite.filesystem().mkdir('/opt/open-agent', { recursive: true });
-    await sprite.filesystem().mkdir('/home/agent/.codex', { recursive: true });
+    await sprite.files.mkdir('/opt/open-agent', { recursive: true });
+    await sprite.files.mkdir('/home/agent/.codex', { recursive: true });
     const empty = {
       marketplaces: [],
       plugins: [],

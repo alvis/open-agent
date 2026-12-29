@@ -195,7 +195,7 @@ export function storageViolations({
       ? [
           {
             code: 'undeclared-capability' as const,
-            message: `${selectionLabel('autoExtend')} needs a provider whose storage grows automatically; ${displayName} has fixed storage`,
+            message: `${selectionLabel('autoExtend')} needs a provider whose storage grows automatically; ${displayName} storage does not`,
             fields: ['provider', 'autoExtend'] as ProfileField[],
           },
         ]

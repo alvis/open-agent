@@ -25,7 +25,7 @@ export interface WorkstationIdentity {
 
 /** what the provider reports about one supervised service process */
 export interface ServiceProcess {
-  /** service name */
+  /** the supervisor's identifier for the service */
   name: string;
   /** current status */
   status: string;
@@ -112,8 +112,8 @@ export interface MachineProvider extends MachineInventory {
    */
   readRunState(name: string): Promise<RunState | undefined>;
   /**
-   * reads the expiry of the provider's own awake task, which the agent
-   * account reaches without a credential
+   * reads the expiry of the provider's own awake task, which may wake the
+   * workstation
    * @param name exact workstation name
    * @returns the expiry, absent when the provider holds no such task
    */

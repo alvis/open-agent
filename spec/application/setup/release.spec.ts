@@ -2,9 +2,9 @@ import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import {
   MANAGED_LABEL,
   mergeMetadataLabels,
@@ -24,10 +24,10 @@ import {
   createFilesystemSprite,
   holdServices,
   providerOf,
+  runningService,
+  servicesActedOn,
   workstationOf,
 } from '../../mocks/sprites';
-
-import type { Sprite } from '@fly/sprites';
 
 import type {
   AgentReleaseState,
@@ -39,7 +39,7 @@ import type { NativeConfigurationInspection } from '#domain/observations/native'
 import type { WorkstationProfile } from '#domain/profile';
 import type { StatusUpdate } from '#kernel/status';
 
-import type { GuestExecute } from '../../mocks/sprites';
+import type { FilesystemSprite, GuestExecute } from '../../mocks/sprites';
 
 // setup's root session is a framed guest shell only the live specs open
 vi.mock(
@@ -142,8 +142,8 @@ const READY: GuestInspection = {
  * @returns the sprite, its client and the guest's command mock
  */
 async function readyWorkstation(root: string): Promise<{
-  sprite: Sprite;
-  client: SpritesClient;
+  sprite: FilesystemSprite;
+  client: SpritesApi;
   execute: ReturnType<typeof vi.fn<GuestExecute>>;
 }> {
   const execute = vi.fn<GuestExecute>(async (_file, args = []) => ({
@@ -155,31 +155,20 @@ async function readyWorkstation(root: string): Promise<{
   }));
   const sprite = Object.assign(createFilesystemSprite({ root, execute }), {
     id: 'sprite-release',
-    organizationName: 'test',
+    organization: 'test',
     labels: mergeMetadataLabels([MANAGED_LABEL, SCHEMA_LABEL], {
       setup: 'ready',
       profile: summarizeProfile(STABLE_PROFILE),
       version: OPEN_AGENT_VERSION,
     }),
   });
-  const client = new SpritesClient('test-token');
+  const client = new SpritesApi('test-token');
   vi.spyOn(client, 'getSprite').mockResolvedValue(sprite);
-  vi.spyOn(sprite, 'update').mockImplementation(async (options) =>
-    Object.assign(sprite, options),
+  holdServices(sprite).set(AGENT_SERVICE, runningService(['/bin/true']));
+  await sprite.files.writeFile(
+    ENVIRONMENT_PATH,
+    JSON.stringify(environmentOf(STABLE_PROFILE)),
   );
-  vi.spyOn(sprite, 'updateURLSettings').mockImplementation(
-    async () => undefined,
-  );
-  holdServices(sprite).set(AGENT_SERVICE, {
-    name: AGENT_SERVICE,
-    cmd: '/bin/true',
-    args: [],
-    needs: [],
-    state: { name: AGENT_SERVICE, status: 'running' },
-  });
-  await sprite
-    .filesystem()
-    .writeFile(ENVIRONMENT_PATH, JSON.stringify(environmentOf(STABLE_PROFILE)));
 
   return { sprite, client, execute };
 }
@@ -278,7 +267,7 @@ function recordingInteraction(): {
  * @returns each event once per run of consecutive calls
  */
 function timelineOf(mocks: {
-  sprite: Sprite;
+  sprite: FilesystemSprite;
   run: ReturnType<typeof vi.fn<GuestMechanics['plan']['run']>>;
   execute: ReturnType<typeof vi.fn<GuestExecute>>;
 }): string[] {
@@ -286,14 +275,18 @@ function timelineOf(mocks: {
   const pairings = execute.mock.invocationCallOrder.filter((_, index) =>
     execute.mock.calls[index]?.[1]?.includes('pair'),
   );
+  const control = vi.mocked(SpritesApi.prototype.controlService).mock;
+  const stops = control.invocationCallOrder.filter((_, index) => {
+    const [name, , action] = control.calls[index] ?? [];
+
+    return name === sprite.name && action === 'stop';
+  });
 
   return [
-    ...vi
-      .mocked(sprite.stopService)
-      .mock.invocationCallOrder.map((at) => ({ at, event: 'stop' })),
+    ...stops.map((at) => ({ at, event: 'stop' })),
     ...run.mock.invocationCallOrder.map((at) => ({ at, event: 'install' })),
     ...vi
-      .mocked(sprite.updateURLSettings)
+      .mocked(sprite.api.updateUrlSettings)
       .mock.invocationCallOrder.map((at) => ({ at, event: 'expose' })),
     ...pairings.map((at) => ({ at, event: 'pair' })),
   ]
@@ -331,9 +324,7 @@ describe('fn:setupWorkstation --section agent', () => {
       ok: true,
       data: { section: 'agent', pairing: { status: 'created' } },
     });
-    expect(
-      vi.mocked(sprite.stopService).mock.calls.map(([name]) => name),
-    ).toEqual([AGENT_SERVICE]);
+    expect(servicesActedOn(sprite, 'stop')).toEqual([AGENT_SERVICE]);
     expect(timelineOf({ sprite, run, execute })).toEqual([
       'install',
       'stop',
@@ -391,7 +382,7 @@ describe('fn:setupWorkstation --section agent', () => {
       ok: true,
       data: { section: 'agent', pairing: { status: 'created' } },
     });
-    expect(vi.mocked(sprite.stopService)).not.toHaveBeenCalled();
+    expect(servicesActedOn(sprite, 'stop')).toEqual([]);
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -454,7 +445,7 @@ describe('fn:setupWorkstation --section agent', () => {
         },
       },
     });
-    expect(vi.mocked(sprite.updateURLSettings)).not.toHaveBeenCalled();
+    expect(vi.mocked(sprite.api.updateUrlSettings)).not.toHaveBeenCalled();
   });
 });
 

@@ -59,7 +59,7 @@ describe('native account SDK boundary', () => {
     }
   });
 
-  it('should dispatch both accounts through runuser and sends private writes over HTTP stdin', async () => {
+  it('should dispatch both accounts through runuser and sends private writes over session stdin', async () => {
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-native-dispatch-'),
     );
@@ -77,20 +77,9 @@ describe('native account SDK boundary', () => {
     await removeOwnedFile(guestOf(sprite), '/home/agent/.config/native.json');
 
     // each runs the home files program inline as its account, `$0` then its operation
-    const { mock: plain } = vi.mocked(sprite.execFile);
-    const { mock: http } = vi.mocked(sprite.execFileHTTP);
-    const programs = [
-      ...plain.calls.map(([, args], index) => ({
-        args: args ?? [],
-        order: plain.invocationCallOrder[index] ?? 0,
-      })),
-      ...http.calls.map(([, args], index) => ({
-        args: args ?? [],
-        order: http.invocationCallOrder[index] ?? 0,
-      })),
-    ]
-      .sort((left, right) => left.order - right.order)
-      .map(({ args }) => args)
+    const calls = vi.mocked(sprite.exec).mock.calls;
+    const programs = calls
+      .map(([, args]) => args ?? [])
       .filter((args) => args.includes('oa-home-files'));
     expect(
       programs.map((args) => [
@@ -143,7 +132,9 @@ describe('native account SDK boundary', () => {
         '/home/agent/.config/native.json',
       ],
     ]);
-    const writes = vi.mocked(sprite.execFileHTTP).mock.calls;
+    const writes = calls.filter(
+      ([, , options]) => options?.input !== undefined,
+    );
     expect(writes).toHaveLength(1);
     expect(writes[0]?.[2]?.input).toBe('private');
   });
@@ -163,7 +154,6 @@ describe('native account SDK boundary', () => {
         writeOwnedFile(guestOf(sprite), path, 'private'),
       ).rejects.toThrow(/inside its owning account home/);
     }
-    expect(sprite.execFile).not.toHaveBeenCalled();
-    expect(sprite.execFileHTTP).not.toHaveBeenCalled();
+    expect(sprite.exec).not.toHaveBeenCalled();
   });
 });

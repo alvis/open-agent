@@ -1,10 +1,9 @@
-import { Sprite, SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
 import { pairT3 } from '#adapters/drivers/agents/t3/pairing';
 import { redactResolved } from '#kernel/redaction';
 
-import { guestOf } from '../../../../mocks/sprites';
+import { guestOf, spriteNamed } from '../../../../mocks/sprites';
 
 import type {
   GuestChannel,
@@ -29,11 +28,8 @@ describe('fn:pairT3', () => {
   });
   it('should register the generated pairing token before returning the guest result', async () => {
     const token = 'saf08-generated-native-pairing';
-    const sprite = new Sprite(
-      'saf08-pairing',
-      new SpritesClient('sdk-unit-token'),
-    );
-    const execFile = vi.spyOn(sprite, 'execFile').mockResolvedValue({
+    const sprite = spriteNamed('saf08-pairing');
+    const execFile = vi.spyOn(sprite, 'exec').mockResolvedValue({
       stdout: `Token: ${token}\nExpires: in five minutes\n`,
       stderr: '',
       exitCode: 0,

@@ -132,6 +132,7 @@ export type PlanProvider = Pick<
   | 'serviceBackend'
   | 'awakeAsset'
   | 'storageAsset'
+  | 'exposureAsset'
   | 'bootHookStep'
 >;
 

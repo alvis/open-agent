@@ -177,7 +177,8 @@ export function projectSetup(data: SetupData): SetupDataOutput {
     storage: (storage) =>
       projectFields<StorageExtension, NonNullable<SetupDataOutput['storage']>>(
         storage,
-        { sizeGb: same, needsRestart: same },
+        // whether the growth restarted the machine only tells setup to reconnect
+        { sizeGb: same, needsRestart: same, restarted: () => undefined },
       ),
     localCredential: (credential) =>
       projectFields<

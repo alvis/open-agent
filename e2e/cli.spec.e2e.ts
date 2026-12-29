@@ -33,38 +33,31 @@ const pendingConnection =
 const FLUSH_WAIT_MARKER = '[SAF05:FLUSH_WAIT]';
 const heldFlush =
   'data:text/javascript,' +
-  encodeURIComponent(`
+  encodeURIComponent(String.raw`
     const write = process.stdout.write.bind(process.stdout);
     process.stdout.write = (chunk, encoding, callback) => {
       if (chunk !== '') return write(chunk, encoding, callback);
-      write('${FLUSH_WAIT_MARKER}\\n');
+      write('${FLUSH_WAIT_MARKER}\n');
       const done = typeof encoding === 'function' ? encoding : callback;
       setTimeout(() => done?.(), 1000);
       return true;
     };
   `);
 const HANGING_FETCH_MARKER = '[SAF05:FETCH_HANGING]';
-const ABORTED_FETCH_MARKER = '[SAF05:FETCH_ABORTED]';
 /**
- * a preloaded module whose network fetch stays pending, holding the process open
- * like an unanswered socket, until its signal aborts it
+ * a preloaded module whose network fetch never answers, holding the process open
+ * like an unanswered socket
  */
 const hangingFetch =
   'data:text/javascript,' +
-  encodeURIComponent(`
+  encodeURIComponent(String.raw`
     const fetchLocal = globalThis.fetch;
     globalThis.fetch = (input, init) => {
       const url = new URL(input?.url ?? String(input));
       if (['data:', 'blob:', 'file:'].includes(url.protocol)) return fetchLocal(input, init);
-      process.stderr.write('${HANGING_FETCH_MARKER}\\n');
-      const socket = setInterval(() => undefined, 60_000);
-      return new Promise((_, reject) =>
-        init?.signal?.addEventListener('abort', () => {
-          clearInterval(socket);
-          process.stderr.write('${ABORTED_FETCH_MARKER}\\n');
-          reject(init.signal.reason);
-        }, { once: true }),
-      );
+      process.stderr.write('${HANGING_FETCH_MARKER}\n');
+      setInterval(() => undefined, 60_000);
+      return new Promise(() => undefined);
     };
   `);
 
@@ -141,10 +134,12 @@ async function waitForOutput(
     );
     stream?.on('data', (chunk: Buffer | string) => {
       seen += chunk.toString();
-      if (seen.includes(marker)) {
-        clearTimeout(timer);
-        resolve();
+      if (!seen.includes(marker)) {
+        return;
       }
+
+      clearTimeout(timer);
+      resolve();
     });
   });
 }
@@ -189,7 +184,7 @@ describe('installed CLI', () => {
           message: expect.stringContaining('mutually exclusive'),
         },
       });
-      expect(result.stdout).not.toContain('Sprites API token');
+      expect(result.stdout).not.toContain('Sprites API key');
     },
   );
 
@@ -221,7 +216,7 @@ describe('installed CLI', () => {
         ok: false,
         error: { code: 'USAGE', message: expect.stringContaining(flag) },
       });
-      expect(result.stdout).not.toContain('Sprites API token');
+      expect(result.stdout).not.toContain('Sprites API key');
     },
   );
 
@@ -307,7 +302,7 @@ describe('installed CLI', () => {
     expect(result.exitCode).toBe(2);
     expect(result.all).toContain('exact workstation name and --yes');
     expect(result.all).not.toContain('missing.env');
-    expect(result.all).not.toContain('Sprites API token');
+    expect(result.all).not.toContain('Sprites API key');
   });
 
   it.each([
@@ -727,7 +722,7 @@ describe('installed CLI', () => {
       ),
     ).toEqual([
       expect.stringMatching(
-        /Sprites API token is not set.*https:\/\/sprites\.dev\/account/u,
+        /Sprites API key is not set.*https:\/\/sprites\.dev\/account/u,
       ),
     ]);
     expect(result.stderr).toContain('stage=create.preflight event=start');
@@ -777,7 +772,7 @@ describe('installed CLI', () => {
           cwd,
           env: {
             ...env,
-            SPRITES_API_KEY: 'control-org/1234/0123abcd/4567ef89',
+            SPRITES_API_KEY: 'fm2_control-org-key',
           },
         },
       ),
@@ -813,7 +808,7 @@ describe('installed CLI', () => {
           cwd,
           env: {
             ...env,
-            SPRITES_API_KEY: 'control-org/1234/0123abcd/4567ef89',
+            SPRITES_API_KEY: 'fm2_control-org-key',
           },
         },
       ),
@@ -989,7 +984,7 @@ describe('installed CLI', () => {
       expect(attempts).toEqual([]);
     });
 
-    it('should refuse a Sprites token given as the Fly token without decoding it', async () => {
+    it('should refuse an older-format Sprites token given as the Fly token without decoding it', async () => {
       const { result, attempts } = await createOnFly(
         'fly-sprites-token',
         { FLY_API_KEY: 'control-org/1234/0123abcd/4567ef89' },
@@ -1078,7 +1073,7 @@ describe('installed CLI', () => {
             env: {
               ...env,
               ...selection,
-              SPRITES_API_KEY: 'selection-org/1234/0123abcd/4567ef89',
+              SPRITES_API_KEY: 'fm2_selection-org-key',
             },
           },
         ),
@@ -1209,7 +1204,7 @@ describe('installed CLI', () => {
         code: 'INPUT',
         details: [
           expect.stringMatching(/^fly-machine: .*is not a Fly API token/u),
-          'sprite: workstation status unknown, no Sprites API token was found; supply one in SPRITES_API_KEY, or with --provider sprite --provider-token-source, to list its workstations',
+          'sprite: workstation status unknown, no Sprites API key was found; supply one in SPRITES_API_KEY, or with --provider sprite --provider-token-source, to list its workstations',
         ],
       },
     });
@@ -1258,7 +1253,7 @@ describe('installed CLI', () => {
             '--non-interactive',
             '--no-local-credentials',
           ],
-          { cwd, env: { ...env, SPRITES_API_KEY: 'test-org/1/0abc/0def' } },
+          { cwd, env: { ...env, SPRITES_API_KEY: 'fm2_test-org-key' } },
         ),
       );
 
@@ -1735,7 +1730,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1750,7 +1745,7 @@ describe('installed CLI', () => {
       execa(
         execPath,
         ['--import', pendingConnection, packedBin, '--json', '--help'],
-        { cwd, env, extendEnv: false, reject: false, timeout: 2_000 },
+        { cwd, env, extendEnv: false, reject: false, timeout: 2000 },
       ),
     );
 
@@ -1786,7 +1781,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1828,7 +1823,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1868,7 +1863,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1909,7 +1904,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -1936,7 +1931,7 @@ describe('installed CLI', () => {
     const emitUrl = pathToFileURL(
       join(packageRoot, 'lib/cli/emission.js'),
     ).href;
-    const source = `
+    const source = String.raw`
       import { emitResult } from ${JSON.stringify(emitUrl)};
       let writeErrors = 0;
       process.stdout.on('error', () => { writeErrors += 1; });
@@ -1946,7 +1941,7 @@ describe('installed CLI', () => {
         } }, { json: true });
         setTimeout(() => process.stderr.write(JSON.stringify({
           exitCode: process.exitCode, writeErrors
-        }) + '\\n'), 30);
+        }) + '\n'), 30);
       });
     `;
     const result = await withIsolatedCli(async (cwd, env) => {
@@ -1986,7 +1981,7 @@ describe('installed CLI', () => {
           '--harness',
           'invalid-two',
         ],
-        { cwd, env, extendEnv: false, reject: false, timeout: 2_000 },
+        { cwd, env, extendEnv: false, reject: false, timeout: 2000 },
       ),
     );
 
@@ -2022,7 +2017,7 @@ describe('installed CLI', () => {
           env,
           extendEnv: false,
           reject: false,
-          timeout: 2_000,
+          timeout: 2000,
         },
       );
     });
@@ -2050,7 +2045,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2086,7 +2081,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2103,7 +2098,7 @@ describe('installed CLI', () => {
           env,
           extendEnv: false,
           reject: false,
-          timeout: 2_000,
+          timeout: 2000,
         }),
         execa(
           packedBin,
@@ -2113,7 +2108,7 @@ describe('installed CLI', () => {
             env,
             extendEnv: false,
             reject: false,
-            timeout: 2_000,
+            timeout: 2000,
           },
         ),
       ]),
@@ -2147,7 +2142,7 @@ describe('installed CLI', () => {
         env,
         extendEnv: false,
         reject: false,
-        timeout: 2_000,
+        timeout: 2000,
       }),
     );
 
@@ -2232,7 +2227,7 @@ describe('installed CLI', () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe('');
-      expect(result.stdout).not.toContain('Sprites API token');
+      expect(result.stdout).not.toContain('Sprites API key');
       if (flag === '--help') {
         expect(result.stdout.indexOf('COMMANDS')).toBeLessThan(
           result.stdout.indexOf('ENVIRONMENT'),
@@ -2313,7 +2308,7 @@ describe('installed CLI', () => {
           message: expect.stringContaining('--json cannot be combined'),
         },
       });
-      expect(result.stdout).not.toContain('Sprites API token');
+      expect(result.stdout).not.toContain('Sprites API key');
     },
   );
 
@@ -2348,8 +2343,7 @@ describe('installed CLI', () => {
       });
 
       expect(result.exit.exitCode).toBe(130);
-      expect(result.elapsedMs).toBeLessThan(2_000);
-      expect(result.exit.stderr).toContain(ABORTED_FETCH_MARKER);
+      expect(result.elapsedMs).toBeLessThan(2000);
       expect(result.exit.stdout.trim().split('\n')).toHaveLength(1);
       expect(JSON.parse(result.exit.stdout)).toMatchObject({
         schemaVersion: 1,

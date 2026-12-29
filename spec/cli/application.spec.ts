@@ -1,8 +1,8 @@
 import process from 'node:process';
 
-import { SpritesClient } from '@fly/sprites';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { cli } from '#cli/application';
 import { parseApplication } from '#cli/parser';
 
@@ -19,7 +19,7 @@ const parse = vi.mocked(parseApplication);
 
 describe('fn:cli', () => {
   it('should emit a successful JSON list without contacting a provider service', async () => {
-    vi.stubEnv('SPRITES_API_KEY', 'test-org/1/0abc/0def');
+    vi.stubEnv('SPRITES_API_KEY', 'fm2_test-org-key');
     vi.stubEnv('FLY_API_KEY', '');
     const originalExitCode = process.exitCode;
     const signalListeners = {
@@ -30,7 +30,7 @@ describe('fn:cli', () => {
     let errorText = '';
     let exitCode: typeof process.exitCode;
     using providerList = vi
-      .spyOn(SpritesClient.prototype, 'listAllSprites')
+      .spyOn(SpritesApi.prototype, 'listSprites')
       .mockImplementation(async () => []);
     using outbound = vi
       .spyOn(globalThis, 'fetch')
@@ -87,7 +87,7 @@ describe('fn:cli', () => {
       signalListeners,
     });
     expect(outputText.endsWith('\n')).toBe(true);
-    expect(providerList.mock.calls).toEqual([[]]);
+    expect(providerList.mock.calls).toEqual([[{ labels: ['open-agent'] }]]);
     expect(outbound.mock.calls).toEqual([]);
   });
 
