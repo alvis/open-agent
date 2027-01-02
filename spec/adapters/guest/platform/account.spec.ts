@@ -79,7 +79,7 @@ describe('native account SDK boundary', () => {
     // each runs the home files program inline as its account, `$0` then its operation
     const calls = vi.mocked(sprite.exec).mock.calls;
     const programs = calls
-      .map(([, args]) => args ?? [])
+      .map(([, args]) => args)
       .filter((args) => args.includes('oa-home-files'));
     expect(
       programs.map((args) => [

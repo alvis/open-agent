@@ -12,6 +12,7 @@ import { createStageReporter } from '#cli/reporting';
 
 import { InteractionExit, returnOnBack } from '#kernel/navigation';
 
+import { CTRL_C, ESCAPE } from '../fixtures/control-characters';
 import { driveInk } from '../fixtures/ink';
 import { dependencies } from '../mocks/dependencies';
 
@@ -134,8 +135,8 @@ describe('fn:createInteraction', () => {
   });
 
   it.each([
-    { action: 'interrupt', input: '\u{3}', exit: 'cancel' },
-    { action: 'cancel with Escape', input: '\u{1B}', exit: 'back' },
+    { action: 'interrupt', input: CTRL_C, exit: 'cancel' },
+    { action: 'cancel with Escape', input: ESCAPE, exit: 'back' },
   ])(
     'should $action a multiple-choice prompt without submitting a selection',
     async ({ input, exit }) => {
@@ -177,7 +178,7 @@ describe('fn:createInteraction', () => {
               ])
               .catch((error: unknown) => error),
           ),
-        [{ waitFor: 'No parent choice', input: '\u{1B}' }],
+        [{ waitFor: 'No parent choice', input: ESCAPE }],
       );
 
       expect(withoutParent.matchedSteps).toBe(1);
@@ -220,7 +221,7 @@ describe('fn:createInteraction', () => {
       void pending.catch(() => undefined);
       await vi.waitFor(() => {
         expect(captured).toContain('Private credential');
-        expect(captured).toContain('\u{1B}[?2026l');
+        expect(captured).toContain(`${ESCAPE}[?2026l`);
       });
 
       input.write(secretValue);
@@ -333,7 +334,7 @@ describe('fn:createInteraction', () => {
             backLabel: 'previous menu',
           }),
         ),
-      [{ waitFor: 'Choose a local value', input: '\u{1B}' }],
+      [{ waitFor: 'Choose a local value', input: ESCAPE }],
     );
     const cancelled = await driveInk(
       async (interaction) => {
@@ -350,7 +351,7 @@ describe('fn:createInteraction', () => {
 
         throw new Error('Ctrl-C unexpectedly returned to the local menu');
       },
-      [{ waitFor: 'Choose a value', input: '\u{3}' }],
+      [{ waitFor: 'Choose a value', input: CTRL_C }],
     );
 
     expect(back.matchedSteps).toBe(1);

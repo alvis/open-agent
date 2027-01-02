@@ -2,6 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { useRef, useState } from 'react';
 
 import { isPrintableInput } from '#cli/keystroke';
+import { DELETE } from '#kernel/control-characters';
 
 /** props for one inline text prompt */
 type TextInputProps = {
@@ -251,7 +252,7 @@ function handleDeletion({
   key,
   context,
 }: InputEventParams<CharacterEditContext>): boolean {
-  if (key.backspace || input === '\u{7F}') {
+  if (key.backspace || input === DELETE) {
     if (context.cursor > 0) {
       context.characters.splice(context.cursor - 1, 1);
       context.commit(context.characters.join(''), context.cursor - 1);

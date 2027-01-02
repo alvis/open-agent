@@ -243,7 +243,7 @@ describe('fn:configureGithub', () => {
     );
     expect(
       native.mock.calls
-        .filter(([, args]) => args?.includes(protectedGh) === true)
+        .filter(([, args]) => args.includes(protectedGh))
         .map(([file, args]) => ({ file, args })),
     ).toEqual(
       ['github.enterprise.test', 'github.com'].flatMap((host) =>

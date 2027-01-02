@@ -72,14 +72,7 @@ function successRecovery(
   CommandError,
   'machine' | 'machineId' | 'setupIncomplete' | 'outcome' | 'details'
 > {
-  const machine =
-    result.command === 'list'
-      ? undefined
-      : result.command === 'setup'
-        ? 'machine' in result.data
-          ? result.data.machine
-          : undefined
-        : result.data.machine;
+  const machine = 'machine' in result.data ? result.data.machine : undefined;
   if (!machine) {
     return {};
   }

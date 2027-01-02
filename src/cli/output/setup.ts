@@ -79,18 +79,6 @@ export interface SetupFailureDataOutput {
   recovery?: { incompleteLabel: 'confirmed' | 'unconfirmed' };
 }
 
-type SetupFields = Partial<
-  AllSetupData &
-    LocalCredentialData & {
-      section: AppliedSetupSection['section'];
-      machine: MachineSummary;
-      retainedCredentials: Partial<Record<string, CredentialSaveResult>>;
-      storage: StorageExtension;
-    }
->;
-
-type RecordedTools = Extract<ToolsSetupData['tools'], { status: string }>;
-
 /**
  * projects the network setup outcome
  * @param network internal outcome
@@ -113,6 +101,8 @@ function projectNetworkOutcome(
  * @returns output outcome
  */
 function projectToolsOutcome(tools: ToolsSetupData['tools']): ToolsSetupOutput {
+  type RecordedTools = Extract<ToolsSetupData['tools'], { status: string }>;
+
   return typeof tools === 'string'
     ? tools
     : projectFields<RecordedTools, ToolsSetupOutput>(tools, {
@@ -144,6 +134,16 @@ export function projectComponents(
  * @returns output outcome
  */
 export function projectSetup(data: SetupData): SetupDataOutput {
+  type SetupFields = Partial<
+    AllSetupData &
+      LocalCredentialData & {
+        section: AppliedSetupSection['section'];
+        machine: MachineSummary;
+        retainedCredentials: Partial<Record<string, CredentialSaveResult>>;
+        storage: StorageExtension;
+      }
+  >;
+
   return projectFields<SetupFields, SetupDataOutput>(data, {
     section: same,
     machine: projectMachine,

@@ -22,6 +22,7 @@ import { summarizeProfile } from '#domain/recorded';
 
 import { OPEN_AGENT_VERSION } from '#kernel/version';
 
+import { ESCAPE } from '../../fixtures/control-characters';
 import { environmentOf } from '../../fixtures/environment';
 import { driveInk } from '../../fixtures/ink';
 import { pluginFlags } from '../../fixtures/plugin-flags';
@@ -35,6 +36,8 @@ import {
   writtenPaths,
 } from '../../mocks/sprites';
 
+import type { ToolsSetupData } from '#application/data';
+import type { Interaction } from '#application/ports/interaction';
 import type { SetupContext } from '#application/setup/context';
 
 import type { FilesystemSprite } from '../../mocks/sprites';
@@ -100,38 +103,31 @@ describe('scoped setup', () => {
         networkEnrolled: false,
         mutation: { started: false },
       };
-      const observed = await driveInk(
-        async (interaction) => {
-          context.interaction = interaction;
-          const versions = await setupTools(
-            dependencies,
-            guestOf(sprite),
-            context,
-          );
-          const declined = await setupTools(
-            dependencies,
-            guestOf(sprite),
-            context,
-          );
+      // one session per prompt: answering within a frame of the prompt appearing
+      // lets Ink skip the redraw when an identical prompt follows, and the
+      // driver would wait for that redraw
+      const runSetup = async (
+        interaction: Interaction,
+      ): Promise<ToolsSetupData> =>
+        setupTools(dependencies, guestOf(sprite), { ...context, interaction });
+      const versions = await driveInk(runSetup, [
+        { waitFor: 'Managed tools', input: '\r' },
+      ]);
+      const declined = await driveInk(runSetup, [
+        { waitFor: 'Managed tools', input: 'Update tools now' },
+        { waitFor: 'Search: Update tools now', input: '\r' },
+        { waitFor: 'Install latest stable tools now', input: '\r' },
+      ]);
 
-          return { versions, declined };
-        },
-        [
-          { waitFor: 'Managed tools', input: '\r' },
-          { waitFor: 'Managed tools', input: 'Update tools now' },
-          { waitFor: 'Search: Update tools now', input: '\r' },
-          { waitFor: 'Install latest stable tools now', input: '\r' },
-        ],
-      );
-
-      expect(observed.matchedSteps, observed.output).toBe(4);
-      expect(observed.result.versions).toMatchObject({
+      expect(versions.matchedSteps, versions.output).toBe(1);
+      expect(versions.result).toMatchObject({
         tools: {
           status: 'recorded versions',
           lastUpdate: { tools: [{ name: 'node', to: '24.9.0' }] },
         },
       });
-      expect(observed.result.declined).toEqual({ tools: 'unchanged' });
+      expect(declined.matchedSteps, declined.output).toBe(3);
+      expect(declined.result).toEqual({ tools: 'unchanged' });
       expect(writtenPaths(sprite)).toEqual([]);
       expect(context.mutation.started).toBe(false);
     } finally {
@@ -174,7 +170,7 @@ describe('scoped setup', () => {
             interaction,
           }),
         [
-          { waitFor: 'Managed tools', input: '\u{1B}' },
+          { waitFor: 'Managed tools', input: ESCAPE },
           { waitFor: 'Choose setup section', input: 'Git / Jujutsu' },
           { waitFor: 'Search: Git / Jujutsu', input: '\r' },
           { waitFor: 'Git commit identity', input: 'Skip Git' },
@@ -233,12 +229,12 @@ describe('scoped setup', () => {
           }),
         [
           { waitFor: 'Select plugin harness', input: '\r' },
-          { waitFor: 'Claude plugin action', input: '\u{1B}' },
+          { waitFor: 'Claude plugin action', input: ESCAPE },
           { waitFor: 'Select plugin harness', input: 'Codex' },
           { waitFor: 'Search: Codex', input: '\r' },
           { waitFor: 'Codex plugin action', input: 'Disable plugin' },
           { waitFor: 'Search: Disable plugin', input: '\r' },
-          { waitFor: 'Native plugin identity:', input: '\u{1B}' },
+          { waitFor: 'Native plugin identity:', input: ESCAPE },
           { waitFor: 'Codex plugin action', input: 'Disable plugin' },
           { waitFor: 'Search: Disable plugin', input: '\r' },
           { waitFor: 'Native plugin identity:', input: 'coding@alvis' },

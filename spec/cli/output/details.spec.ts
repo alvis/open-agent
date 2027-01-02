@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { humanResultDetails } from '#cli/output/details';
 
+import { ESCAPE } from '../../fixtures/control-characters';
+
 // The inspection payload can contain incomplete observations from the guest.
 describe('fn:humanResultDetails', () => {
   it('should describe a copied agent URL and pass any other action through unchanged', () => {
@@ -207,7 +209,7 @@ describe('fn:humanResultDetails', () => {
           usedGb: null,
           usedPercent: 90,
           policy: { state: 'on', stepGb: 10, thresholdPercent: 80 },
-          lastGrowth: { at: 'now\u{1B}[2J', targetGb: 20, outcome: 'grown' },
+          lastGrowth: { at: `now${ESCAPE}[2J`, targetGb: 20, outcome: 'grown' },
         },
       },
     });

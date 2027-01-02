@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createCommandCancellation } from '#cli/cancellation';
 
+import { ESCAPE } from '../fixtures/control-characters';
+
 vi.useFakeTimers();
 
 describe('fn:createCommandCancellation listener ownership', () => {
@@ -186,7 +188,7 @@ describe('fn:createCommandCancellation interruption', () => {
         exitCode: actualProcess.exitCode,
       }).toEqual({
         rawModes: [[false]],
-        writes: ['stderr:\u{1B}[?25h', 'stdout:', 'stderr:'],
+        writes: [`stderr:${ESCAPE}[?25h`, 'stdout:', 'stderr:'],
         onForce: [[]],
         exits: [[130]],
         exitCode: 130,

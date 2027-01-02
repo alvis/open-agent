@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { InteractionRoot } from '#cli/components/InteractionRoot';
 
+import { CTRL_C } from '../../fixtures/control-characters';
+
 describe('rc:InteractionRoot', () => {
   it('should give an active prompt precedence over progress and keeps interrupt input owned', () => {
     const onInterrupt = vi.fn();
@@ -23,7 +25,7 @@ describe('rc:InteractionRoot', () => {
         <InteractionRoot activity={activity} onInterrupt={onInterrupt} />,
       );
       expect(view.lastFrame()).toContain('create stage is running');
-      view.stdin.write('\u{3}');
+      view.stdin.write(CTRL_C);
       expect(onInterrupt).toHaveBeenCalledOnce();
     } finally {
       view.unmount();

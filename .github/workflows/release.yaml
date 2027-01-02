@@ -49,7 +49,7 @@ jobs:
       contents: write
       # npm trusted publishing and provenance
       id-token: write
-    uses: alvis/presetter/.github/workflows/release.yaml@v10.0.0
+    uses: alvis/presetter/.github/workflows/release.yaml@v10.1.0
     with:
       # empty on a release event, which then publishes its own release
       tag: ${{ inputs.tag }}

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { locateProvider } from '#application/workstation/providers';
 
+import { ARROW_DOWN } from '../../fixtures/control-characters';
 import { driveInk } from '../../fixtures/ink';
 import { dependencies } from '../../mocks/dependencies';
 import { createFilesystemSprite, workstationOf } from '../../mocks/sprites';
@@ -189,7 +190,7 @@ describe('fn:locateProvider', () => {
     const result = await driveInk(
       async (interaction) =>
         locateProvider(wired, { command: 'show', options }, interaction),
-      [{ waitFor: 'Select a provider', input: ['\u{1B}[B', '\r'] }],
+      [{ waitFor: 'Select a provider', input: [ARROW_DOWN, '\r'] }],
     );
 
     expect(result).toMatchObject({ result: 'sprite', matchedSteps: 1 });

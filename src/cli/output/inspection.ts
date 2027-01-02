@@ -139,9 +139,6 @@ export interface InspectionOutput {
   storage?: StorageReportOutput;
 }
 
-type RecordedHold = GovernorState['holds'][number];
-type AdapterResult = NonNullable<GovernorState['adapter']>;
-
 /**
  * projects the state of one guest service
  * @param service internal state
@@ -318,6 +315,9 @@ export function projectUpdateTool(
  * @returns output state
  */
 function projectGovernorState(state: GovernorState): Record<string, unknown> {
+  type RecordedHold = GovernorState['holds'][number];
+  type AdapterResult = NonNullable<GovernorState['adapter']>;
+
   return projectFields<GovernorState, Record<string, unknown>>(state, {
     version: same,
     updatedAt: same,

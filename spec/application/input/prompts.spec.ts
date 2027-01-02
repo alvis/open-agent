@@ -7,6 +7,7 @@ import {
   retainManagementCredential,
 } from '#application/input/prompts';
 
+import { CTRL_C, DELETE } from '../../fixtures/control-characters';
 import { driveInk } from '../../fixtures/ink';
 import { DISABLED_NETWORK_PROFILE, profileWith } from '../../fixtures/profile';
 
@@ -309,7 +310,7 @@ describe('fn:resolveInteractiveInputs', () => {
       [
         { waitFor: 'Workstation name', input: 'Bad_Name' },
         { waitFor: 'Bad_Name', input: '\r' },
-        { waitFor: 'lowercase DNS label', input: '\u{3}' },
+        { waitFor: 'lowercase DNS label', input: CTRL_C },
       ],
     );
 
@@ -333,14 +334,14 @@ describe('fn:resolveInteractiveInputs', () => {
       [
         { waitFor: 'Workstation name', input: 'Bad_Name' },
         { waitFor: 'Workstation name: Bad_Name', input: '\r' },
-        { waitFor: 'lowercase DNS label', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Bad_Nam', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Bad_Na', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Bad_N', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Bad_', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Bad', input: '\u{7F}' },
-        { waitFor: 'Workstation name: Ba', input: '\u{7F}' },
-        { waitFor: 'Workstation name: B', input: '\u{7F}' },
+        { waitFor: 'lowercase DNS label', input: DELETE },
+        { waitFor: 'Workstation name: Bad_Nam', input: DELETE },
+        { waitFor: 'Workstation name: Bad_Na', input: DELETE },
+        { waitFor: 'Workstation name: Bad_N', input: DELETE },
+        { waitFor: 'Workstation name: Bad_', input: DELETE },
+        { waitFor: 'Workstation name: Bad', input: DELETE },
+        { waitFor: 'Workstation name: Ba', input: DELETE },
+        { waitFor: 'Workstation name: B', input: DELETE },
         { waitFor: 'Workstation name:', input: 'valid-name' },
         { waitFor: 'Workstation name: valid-name', input: '\r' },
       ],

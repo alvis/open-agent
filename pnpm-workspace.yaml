@@ -2,4 +2,9 @@ allowBuilds:
   esbuild: true
   unrs-resolver: true
 minimumReleaseAgeExclude:
-  - dotenv@18.0.6
+  - '@presetter/preset-esm@10.1.0'
+  - '@presetter/preset-essentials@10.1.0'
+  - '@presetter/preset-react@10.1.0'
+  - '@presetter/preset-strict@10.1.0'
+  - '@presetter/types@10.1.0'
+  - presetter@10.1.0

@@ -59,7 +59,7 @@ export interface GuestExecOptions {
 /** runs one guest command, with its input when it has one */
 export type GuestExecute = (
   file: string,
-  args?: string[],
+  args: string[],
   options?: GuestExecOptions,
 ) => Promise<GuestExecResult>;
 
@@ -391,7 +391,7 @@ export function createFilesystemSprite(
     labels: [],
     api,
     files: rootedFiles(root),
-    exec: vi.fn<GuestExecute>(async (file, args = [], options) => {
+    exec: vi.fn<GuestExecute>(async (file, args, options) => {
       const command = guestCommand(file, args);
 
       return (

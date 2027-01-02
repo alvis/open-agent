@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SpritesApi } from '#adapters/drivers/providers/sprite/client';
 import { prepareCreate } from '#application/create/preflight';
 
+import { CTRL_C } from '../../fixtures/control-characters';
 import { driveInk } from '../../fixtures/ink';
 
 import { dependencies } from '../../mocks/dependencies';
@@ -130,7 +131,7 @@ describe('fn:prepareCreate consent', () => {
           },
           interaction,
         ),
-      [{ waitFor: 'Create saf07-generated on Fly Sprite', input: '\u{3}' }],
+      [{ waitFor: 'Create saf07-generated on Fly Sprite', input: CTRL_C }],
     );
 
     expect(observed.result).toMatchObject({

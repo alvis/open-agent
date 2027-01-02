@@ -109,7 +109,7 @@ jobs:
         #       signal never reaches the suite's interrupt cleanup; a cancelled
         #       run leaves its workstations, billed, until the next run's start
         #       sweep removes them
-        uses: alvis/presetter/.github/actions/quality@v10.0.0
+        uses: alvis/presetter/.github/actions/quality@v10.1.0
         with:
           # the step above checked out the requested ref
           checkout: 'false'

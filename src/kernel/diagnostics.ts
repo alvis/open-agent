@@ -1,7 +1,6 @@
+import { BELL, ESCAPE } from '#kernel/control-characters';
 import { redactResolved } from '#kernel/redaction';
 
-const ESCAPE = '\u{1B}';
-const BELL = '\u{7}';
 // matches CSI and OSC terminal control sequences; built from string escapes so
 // the pattern literal holds no raw control characters
 const terminalEscape = new RegExp(

@@ -1,6 +1,7 @@
+import { DELETE } from '#kernel/control-characters';
+
 /** the first printable character, space; every character ordered below it is a C0 control */
 const FIRST_PRINTABLE = ' ';
-const DELETE = '\u{7F}';
 
 /**
  * accepts pasted printable characters while rejecting terminal control bytes

@@ -129,7 +129,7 @@ describe('fn:setupAgent', () => {
     });
     expect(context.mutation.started).toBe(true);
     const calls = vi.mocked(sprite.exec).mock.calls;
-    expect(calls.filter(([, args]) => args?.includes('pair'))).toHaveLength(0);
+    expect(calls.filter(([, args]) => args.includes('pair'))).toHaveLength(0);
 
     context.options = { withPairCode: true };
     context.mutation.started = false;
@@ -148,7 +148,7 @@ describe('fn:setupAgent', () => {
     });
     expect(requested.pairing.token?.disclose(true)).toBe(token);
     expect(context.mutation.started).toBe(false);
-    expect(calls.filter(([, args]) => args?.includes('pair'))).toHaveLength(1);
+    expect(calls.filter(([, args]) => args.includes('pair'))).toHaveLength(1);
   });
 });
 

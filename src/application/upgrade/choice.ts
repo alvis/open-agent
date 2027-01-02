@@ -14,9 +14,6 @@ export interface UpgradeQuestions {
   wait: string;
 }
 
-/** how the services still running an older tool restart */
-type RestartMode = 'none' | 'idle' | 'force';
-
 /**
  * asks which recorded tools to upgrade and whether to restart the services
  * still running an older tool
@@ -41,7 +38,7 @@ export async function chooseUpgrade(
   if (tools.length === 0) {
     throw new InteractionExit('back');
   }
-  const mode = await interaction.select<RestartMode>(
+  const mode = await interaction.select<'none' | 'idle' | 'force'>(
     { message: 'Restart the services still running an older tool?' },
     [
       {

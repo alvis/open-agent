@@ -79,7 +79,7 @@ describe('fn:applyCodexPlugins', () => {
       await readFile(join(directory.path, CODEX_PLUGIN_STATE), 'utf8'),
     ).toBe(selection);
     expect(
-      execute.mock.calls.filter(([, args]) => args?.includes('codex')),
+      execute.mock.calls.filter(([, args]) => args.includes('codex')),
     ).toHaveLength(2);
   });
 

@@ -91,10 +91,11 @@ export function machineViolations({
 }: MachineViolationsParams): ProfileViolation[] {
   const { displayName, machines } = declarations.providers[provider];
   const { minCpus, minMemoryGb } = options;
-  if (!Number.isSafeInteger(minCpus) || !Number.isSafeInteger(minMemoryGb)) {
-    return [];
-  }
-  if (pickMachine(machines, { cpus: minCpus, memoryGb: minMemoryGb })) {
+  if (
+    !Number.isSafeInteger(minCpus) ||
+    !Number.isSafeInteger(minMemoryGb) ||
+    pickMachine(machines, { cpus: minCpus, memoryGb: minMemoryGb })
+  ) {
     return [];
   }
   const largest = largestMachine(machines);

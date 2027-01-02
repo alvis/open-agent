@@ -20,7 +20,7 @@ jobs:
     permissions:
       # create the GitHub prerelease and upload its tarball
       contents: write
-    uses: alvis/presetter/.github/workflows/preview.yaml@v10.0.0
+    uses: alvis/presetter/.github/workflows/preview.yaml@v10.1.0
     with:
       phase: ${{ inputs.phase }}
       dry-run: ${{ inputs.dry-run }}

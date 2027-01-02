@@ -30,7 +30,7 @@ async function setupFiles(): Promise<string[]> {
  * @param options the call's standard input
  * @returns the program's captured outcome
  */
-const runLocally: GuestExecute = async (file, args = [], options) =>
+const runLocally: GuestExecute = async (file, args, options) =>
   new Promise((resolve, reject) => {
     const [program = file, ...rest] =
       file === '/usr/bin/sudo'

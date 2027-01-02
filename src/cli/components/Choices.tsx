@@ -2,6 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { useState } from 'react';
 
 import { isPrintableInput } from '#cli/keystroke';
+import { DELETE } from '#kernel/control-characters';
 
 import type { InteractionChoice } from '#application/ports/interaction';
 
@@ -88,7 +89,7 @@ export function Select<V extends string>({
 
       return;
     }
-    if (key.backspace || input === '\u{7F}') {
+    if (key.backspace || input === DELETE) {
       setQuery((value) => value.slice(0, -1));
       setCursor(0);
       setFeedback('');

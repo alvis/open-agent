@@ -6,6 +6,7 @@ import { runGuest, runGuestResult } from '#adapters/guest/platform/run';
 import { OperationContext, withOperation } from '#kernel/operation';
 import { rememberSecret } from '#kernel/redaction';
 
+import { ESCAPE } from '../../../fixtures/control-characters';
 import { guestOf, spriteNamed } from '../../../mocks/sprites';
 
 import type { GuestChannel } from '#application/ports/guest-channel';
@@ -26,7 +27,7 @@ describe('fn:runGuest', () => {
     const argvSecret = 'argv-private-unique';
     const envSecret = 'env-private-unique';
     const inputSecret = 'input-private-unique';
-    const stderr = `old-diagnostic-${'x'.repeat(520)}\u{1B}[31m${secret}\u{1B}[0m\0final-marker`;
+    const stderr = `old-diagnostic-${'x'.repeat(520)}${ESCAPE}[31m${secret}${ESCAPE}[0m\0final-marker`;
     const execute = vi.spyOn(sprite, 'exec').mockResolvedValue({
       stdout: 'stdout-private-unique',
       stderr,
@@ -61,7 +62,7 @@ describe('fn:runGuest', () => {
     ]) {
       expect(message).not.toContain(privateValue);
     }
-    expect(message).not.toContain('\u{1B}');
+    expect(message).not.toContain(ESCAPE);
     expect(message).not.toContain('\0');
     expect(execute).toHaveBeenCalledOnce();
   });
