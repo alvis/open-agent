@@ -1,5 +1,6 @@
 import { PairingSecret } from '#kernel/pairing-secret';
 
+import { BELL, CSI, ESCAPE } from '../control-characters';
 import { environmentOf } from '../environment';
 import {
   DISABLED_NETWORK_PROFILE,
@@ -737,13 +738,13 @@ export const CORPUS: readonly CorpusCase[] = [
         {
           ...SPRITE_LISTED,
           name: 'tab\tline\nslash\\tail',
-          id: 'sprite-\u{1B}[31m',
+          id: `sprite-${ESCAPE}[31m`,
           state: 'run\rring',
           createdAt: sdkObservation<string>(
             new Date('2026-10-09T12:00:00.000Z'),
           ),
           agentUrl: `https://primary.sprites.app/#token=${NESTED_SECRET}`,
-          organization: 'org\u{9B}[0m',
+          organization: `org${CSI}[0m`,
         },
       ],
     },
@@ -917,12 +918,12 @@ export const CORPUS: readonly CorpusCase[] = [
           adapter: {
             at: '2026-10-09T00:10:00.000Z',
             action: 'enter-idle-form',
-            failure: 'suspend\u{1B}[2J refused\u{9B}31m',
+            failure: `suspend${ESCAPE}[2J refused${CSI}31m`,
           },
         }),
         network: {
           ...INSPECTION.network,
-          reason: 'guest said\u{7} \u{1B}[1mbold\u{1B}[0m',
+          reason: `guest said${BELL} ${ESCAPE}[1mbold${ESCAPE}[0m`,
         },
       },
     },

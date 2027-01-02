@@ -12,6 +12,7 @@ import { PairingSecret } from '#kernel/pairing-secret';
 
 import { rememberSecret } from '#kernel/redaction';
 
+import { CSI, ESCAPE } from '../fixtures/control-characters';
 import { environmentOf } from '../fixtures/environment';
 import { DISABLED_NETWORK_PROFILE } from '../fixtures/profile';
 
@@ -329,10 +330,10 @@ describe('fn:prepareResult', () => {
             {
               ...machine,
               name: 'tab\tline\nslash\\tail',
-              id: 'sprite-\u{1B}[31m',
+              id: `sprite-${ESCAPE}[31m`,
               state: 'run\rring',
               agentUrl: `https://primary.sprites.app/#token=${secret}`,
-              organization: 'org\u{9B}[0m',
+              organization: `org${CSI}[0m`,
             },
           ],
         },
@@ -355,8 +356,8 @@ describe('fn:prepareResult', () => {
       'sprite',
     ]);
     expect(output.stdout).not.toContain(secret);
-    expect(output.stdout).not.toContain('\u{1B}');
-    expect(output.stdout).not.toContain('\u{9B}');
+    expect(output.stdout).not.toContain(ESCAPE);
+    expect(output.stdout).not.toContain(CSI);
   });
 
   it('should keep JSON ahead of pipe TSV and human failures on stderr', () => {
@@ -842,7 +843,7 @@ describe('fn:prepareResult', () => {
                 adapter: {
                   at: '2026-10-09T00:10:00.000Z',
                   action: 'enter-idle-form',
-                  failure: 'suspend\u{1B}[2J refused\u{9B}31m',
+                  failure: `suspend${ESCAPE}[2J refused${CSI}31m`,
                 },
                 diagnostics: [],
               },

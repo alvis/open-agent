@@ -63,8 +63,6 @@ vi.mock(
     >,
 );
 
-type Configuration = ConfigureNewWorkstationParams['configuration'];
-
 const plugins = resolvePluginActions(normalizePluginOptions({}));
 const profile = { ...DISABLED_NETWORK_PROFILE, harnesses: [] };
 
@@ -142,6 +140,7 @@ function recordingDependencies(
 
 describe('fn:configureNewWorkstation', () => {
   it('should run the setup file after the native configuration when one is selected', async () => {
+    type Configuration = ConfigureNewWorkstationParams['configuration'];
     await using directory = await mkdtempDisposable(
       join(tmpdir(), 'open-agent-configure-'),
     );

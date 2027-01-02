@@ -200,7 +200,7 @@ describe('fn:setupPlugins removal consent', () => {
     expect(
       vi
         .mocked(sprite.exec)
-        .mock.calls.some(([, args]) => args?.includes('old-market')),
+        .mock.calls.some(([, args]) => args.includes('old-market')),
     ).toBe(true);
   });
 });

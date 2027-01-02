@@ -219,7 +219,7 @@ describe('fn:applyClaudePlugins', () => {
     expect(
       vi
         .mocked(execute)
-        .mock.calls.map(([, args]) => args?.slice(args.indexOf('claude'))),
+        .mock.calls.map(([, args]) => args.slice(args.indexOf('claude'))),
     ).toEqual(responses.map(({ argv }) => argv));
     expect(
       JSON.parse(

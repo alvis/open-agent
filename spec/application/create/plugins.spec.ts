@@ -10,6 +10,7 @@ import {
   resolvePluginActions,
 } from '#application/plugins';
 
+import { ESCAPE } from '../../fixtures/control-characters';
 import { driveInk } from '../../fixtures/ink';
 import { pluginFlags } from '../../fixtures/plugin-flags';
 
@@ -28,7 +29,7 @@ describe('fn:promptCreatePluginOptions', () => {
         { waitFor: 'Claude native plugin identity', input: 'selected@market' },
         { waitFor: 'selected@market', input: '\r' },
         { waitFor: 'Claude plugin choices', input: '\r' },
-        { waitFor: 'Claude marketplace source/ref', input: '\u{1B}' },
+        { waitFor: 'Claude marketplace source/ref', input: ESCAPE },
         { waitFor: 'Claude plugin choices', input: 'Done' },
         { waitFor: 'Search: Done', input: '\r' },
       ],

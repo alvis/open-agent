@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ConfirmInput, Select } from '#cli/components/Choices';
 
+import {
+  ARROW_DOWN,
+  ARROW_UP,
+  BACKSPACE,
+  CTRL_C,
+  CTRL_D,
+  DELETE,
+  ESCAPE,
+} from '../../fixtures/control-characters';
+
 describe('rc:Select', () => {
   it('should explain a disabled choice and accepts a search containing spaces', () => {
     const onSubmit = vi.fn();
@@ -61,21 +71,21 @@ describe('rc:Select', () => {
       expect(view.lastFrame()).toContain('No matching choices');
       expect(onSubmit.mock.calls).toEqual([]);
 
-      act(() => view.stdin.write('\u{8}'));
-      act(() => view.stdin.write('\u{7F}'));
+      act(() => view.stdin.write(BACKSPACE));
+      act(() => view.stdin.write(DELETE));
       expect(view.lastFrame()).toContain('› Alpha');
-      act(() => view.stdin.write('\u{1B}[B'));
-      act(() => view.stdin.write('\u{1B}[A'));
-      act(() => view.stdin.write('\u{1B}[A'));
+      act(() => view.stdin.write(ARROW_DOWN));
+      act(() => view.stdin.write(ARROW_UP));
+      act(() => view.stdin.write(ARROW_UP));
       expect(view.lastFrame()).toContain('› Alpha');
-      act(() => view.stdin.write('\u{3}'));
-      act(() => view.stdin.write('\u{4}'));
-      act(() => view.stdin.write('\u{1B}a'));
+      act(() => view.stdin.write(CTRL_C));
+      act(() => view.stdin.write(CTRL_D));
+      act(() => view.stdin.write(`${ESCAPE}a`));
       expect(onCancel.mock.calls).toEqual([]);
       expect(view.lastFrame()).toContain('› Alpha');
       act(() => view.stdin.write('\r'));
       expect(onSubmit.mock.calls).toEqual([['alpha']]);
-      act(() => view.stdin.write('\u{1B}'));
+      act(() => view.stdin.write(ESCAPE));
       await vi.waitFor(() => expect(onCancel.mock.calls).toEqual([[true]]));
     } finally {
       view.unmount();
@@ -98,7 +108,7 @@ describe('rc:Select', () => {
     try {
       expect(view.lastFrame()).toContain('↓ 4 more');
       for (let index = 0; index < 7; index++) {
-        act(() => view.stdin.write('\u{1B}[B'));
+        act(() => view.stdin.write(ARROW_DOWN));
       }
       expect(view.lastFrame()).toContain('↑ 2 more');
       expect(view.lastFrame()).toContain('↓ 2 more');
@@ -128,13 +138,13 @@ describe('rc:ConfirmInput', () => {
       try {
         expect(view.lastFrame()).toContain(defaultAnswer ? '[Y/n]' : '[y/N]');
         act(() => view.stdin.write('x'));
-        act(() => view.stdin.write('\u{3}'));
+        act(() => view.stdin.write(CTRL_C));
         expect(onSubmit.mock.calls).toEqual([]);
         expect(onCancel.mock.calls).toEqual([]);
         act(() => view.stdin.write('\r'));
         act(() => view.stdin.write('N'));
         expect(onSubmit.mock.calls).toEqual([[defaultAnswer], [false]]);
-        act(() => view.stdin.write('\u{1B}'));
+        act(() => view.stdin.write(ESCAPE));
         await vi.waitFor(() => expect(onCancel.mock.calls).toEqual([[true]]));
       } finally {
         view.unmount();

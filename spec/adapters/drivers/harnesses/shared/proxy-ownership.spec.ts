@@ -113,6 +113,6 @@ describe('fn:restoreOwnedFile', () => {
         .filter(([, , options]) => options?.input !== undefined)
         .map(([, , options]) => options?.input),
     ).toEqual(['prior']);
-    expect(calls.some(([, args]) => args?.includes('remove'))).toBe(true);
+    expect(calls.some(([, args]) => args.includes('remove'))).toBe(true);
   });
 });

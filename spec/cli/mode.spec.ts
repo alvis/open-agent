@@ -7,11 +7,11 @@ import {
 
 import type { TerminalFacts } from '#cli/mode';
 
-type ProcessModule = typeof import('node:process');
-
 // mode resolution reads terminal facts without consuming stream operations
 // typed partial fixtures keep this boundary independent of live process streams
 vi.mock('node:process', async (importOriginal) => {
+  type ProcessModule = typeof import('node:process');
+
   const actual = await importOriginal<ProcessModule>();
   const input: Partial<ProcessModule['stdin']> = {
     isTTY: true,

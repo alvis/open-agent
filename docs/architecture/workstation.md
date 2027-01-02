@@ -20,6 +20,7 @@ guest                         # Every guest `sh` program, at the path it install
 src
   kernel                      # Layer 0: leaf helpers with no product knowledge; Node built-ins and npm packages only
     commands.ts               # The command names
+    control-characters.ts     # The named terminal control characters
     faults.ts                 # Typed command faults, error codes, recovery state and safe causes
     provider-fault.ts         # ProviderFault, a provider-reported failure
     navigation.ts             # Typed back/cancel navigation exits

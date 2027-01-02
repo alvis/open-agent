@@ -25,8 +25,6 @@ const OPEN_RETRY_MS = 15_000;
  */
 const REFRESH_MS = REFRESH_MINUTES * MILLISECONDS_PER_MINUTE;
 
-type HoldAction = 'hold-open' | 'hold-close';
-
 /**
  * keeps a workstation being created awake, so an idle timeout shorter than
  * the setup cannot suspend it between the steps that hold no awake claim of
@@ -47,7 +45,7 @@ export async function withCreateHold<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   const session = `create-${randomUUID()}`;
-  const report = async (action: HoldAction): Promise<boolean> =>
+  const report = async (action: 'hold-open' | 'hold-close'): Promise<boolean> =>
     guest
       .exec({
         program: awakeCommand,

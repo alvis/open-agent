@@ -2,6 +2,8 @@ import { PassThrough } from 'node:stream';
 
 import { createInteraction } from '#cli/interaction';
 
+import { ESCAPE } from './control-characters';
+
 import type { Interaction } from '#application/ports/interaction';
 
 export interface InkStep {
@@ -45,12 +47,15 @@ export async function driveInk<T>(
       const ready =
         step.waitForRender === false
           ? position + step.waitFor.length
-          : captured.indexOf('\u{1B}[?2026l', position + step.waitFor.length);
+          : captured.indexOf(
+              `${ESCAPE}[?2026l`,
+              position + step.waitFor.length,
+            );
       if (ready < 0) {
         break;
       }
       searchFrom =
-        ready + (step.waitForRender === false ? 0 : '\u{1B}[?2026l'.length);
+        ready + (step.waitForRender === false ? 0 : `${ESCAPE}[?2026l`.length);
       matchedSteps++;
       const chunks = typeof step.input === 'string' ? [step.input] : step.input;
       const writeChunk = (index: number): void => {

@@ -7,6 +7,7 @@ import '../../fixtures/output/styling';
 import { prepareResult, writePreparedResult } from '#cli/output';
 import { rememberSecret } from '#kernel/redaction';
 
+import { CSI, ESCAPE } from '../../fixtures/control-characters';
 import { CORPUS, CORPUS_SECRETS } from '../../fixtures/output/corpus';
 
 import type { CommandResult, CommandSuccess } from '#application/result';
@@ -433,8 +434,8 @@ function expectTsvOutput(entry: CorpusCase, prepared: PreparedResult): void {
     expect(prepared.notes).toContain(provider.provider);
   }
   expect(prepared.text).not.toContain('\r');
-  expect(prepared.text).not.toContain('\u{1B}');
-  expect(prepared.text).not.toContain('\u{9B}');
+  expect(prepared.text).not.toContain(ESCAPE);
+  expect(prepared.text).not.toContain(CSI);
 }
 
 /**
@@ -497,7 +498,7 @@ function expectHumanFailure(
  * @param value input field
  */
 function containsControlCharacter(value: string): boolean {
-  return ['\t', '\n', '\r', '\\', '\u{1B}', '\u{9B}'].some((character) =>
+  return ['\t', '\n', '\r', '\\', ESCAPE, CSI].some((character) =>
     value.includes(character),
   );
 }

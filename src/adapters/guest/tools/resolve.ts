@@ -155,12 +155,11 @@ function unusable(
       (support.supported ? undefined : support.reason)
     );
   }
-  if (source.kind === 'system') {
-    return mismatch({ ...source.when, families: [source.family] }, release);
-  }
 
   // npm and rustup sources are usable wherever the tool they need is
-  return undefined;
+  return source.kind === 'system'
+    ? mismatch({ ...source.when, families: [source.family] }, release)
+    : undefined;
 }
 
 /**

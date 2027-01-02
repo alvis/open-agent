@@ -102,13 +102,16 @@ function withTailscale(
  * records a set-up workstation whose installed network runs the observed
  * daemon, so network setup enrols it without running the plan again
  * @param sprite sprite of the workstation
- * @param identity identity the environment records for the device
- * @param profile selected profile whose network was installed
+ * @param recorded what the environment records
+ * @param recorded.identity identity of the device; none by default
+ * @param recorded.profile selected profile whose network was installed
  */
 async function recordNetwork(
   sprite: FilesystemSprite,
-  identity?: GuestNetworkIdentity,
-  profile: WorkstationProfile = TAILSCALE_PROFILE,
+  {
+    identity,
+    profile = TAILSCALE_PROFILE,
+  }: { identity?: GuestNetworkIdentity; profile?: WorkstationProfile } = {},
 ): Promise<void> {
   const environment = environmentOf(profile, {
     network: {
@@ -275,7 +278,7 @@ async function runObservedSetup(params: {
     join(tmpdir(), 'open-agent-setup-observed-'),
   );
   const sprite = createFilesystemSprite({ root: directory.path });
-  await recordNetwork(sprite, params.identity, TAILSCALE_PROFILE);
+  await recordNetwork(sprite, { identity: params.identity });
   const input: ResolvedInputs = {
     profile: TAILSCALE_PROFILE,
     runtimeEnv: {},
@@ -482,7 +485,7 @@ describe('fn:setupNetwork', () => {
         join(tmpdir(), 'open-agent-setup-missing-network-input-'),
       );
       const sprite = createFilesystemSprite({ root: directory.path });
-      await recordNetwork(sprite, undefined, profile);
+      await recordNetwork(sprite, { profile });
       const context = setupContext(sprite, {
         profile,
         input: {
@@ -519,7 +522,7 @@ describe('fn:setupNetwork', () => {
       join(tmpdir(), 'open-agent-setup-daemon-only-'),
     );
     const sprite = createFilesystemSprite({ root: directory.path });
-    await recordNetwork(sprite, undefined, TAILSCALE_PROFILE);
+    await recordNetwork(sprite);
     const context = setupContext(sprite, {
       profile: TAILSCALE_PROFILE,
       input: {
@@ -608,7 +611,7 @@ describe('fn:setupNetwork', () => {
         exitNode: true,
         cliproxyapi: false,
       });
-      await recordNetwork(sprite, undefined, profile);
+      await recordNetwork(sprite, { profile });
       const context = setupContext(sprite, {
         profile,
         input: {

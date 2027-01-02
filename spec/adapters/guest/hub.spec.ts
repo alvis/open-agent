@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { inspectHub, recordHub } from '#adapters/guest/hub';
 import { rememberSecret } from '#kernel/redaction';
 
+import { DELETE } from '../../fixtures/control-characters';
 import { routeOf } from '../../mocks/proxy-route';
 
 import {
@@ -18,7 +19,7 @@ import {
 const RECORD = '/opt/open-agent/cliproxyapi.curl';
 
 describe('fn:recordHub', () => {
-  it.each(['\n', '\u{7F}'])(
+  it.each(['\n', DELETE])(
     'should reject a control character in the client key: %j',
     async (control) => {
       await using directory = await mkdtempDisposable(

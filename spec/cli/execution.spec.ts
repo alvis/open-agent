@@ -6,6 +6,7 @@ import { runCommand } from '#application/workstation';
 import { createCommandCancellation } from '#cli/cancellation';
 import { execute } from '#cli/execution';
 
+import { ESCAPE } from '../fixtures/control-characters';
 import {
   dependenciesWith,
   dependencies as baseDependencies,
@@ -635,7 +636,7 @@ describe('fn:execute', () => {
 
     expect({
       status: captured.stderr.includes('SUCCESS: colour-selected'),
-      colored: captured.stderr.includes('\u{1B}[32m'),
+      colored: captured.stderr.includes(`${ESCAPE}[32m`),
       exitCode: captured.exitCode,
     }).toEqual({ status: true, colored: true, exitCode: 0 });
   });

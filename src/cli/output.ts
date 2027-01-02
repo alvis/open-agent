@@ -7,6 +7,11 @@ import {
   resultDetailsElement,
 } from '#cli/components/OutputPresentation';
 
+import {
+  CONTROL_SEQUENCE_INTRODUCER,
+  ESCAPE,
+} from '#kernel/control-characters';
+
 import { humanResultDetails } from './output/details';
 import { projectResult } from './output/project';
 import { isJsonObject, serializeResult } from './serialization';
@@ -223,8 +228,8 @@ function escapeTsvCell(value: string): string {
     .replaceAll('\t', String.raw`\t`)
     .replaceAll('\n', String.raw`\n`)
     .replaceAll('\r', String.raw`\r`)
-    .replaceAll('\u{1B}', String.raw`\u001b`)
-    .replaceAll('\u{9B}', String.raw`\u009b`);
+    .replaceAll(ESCAPE, String.raw`\u001b`)
+    .replaceAll(CONTROL_SEQUENCE_INTRODUCER, String.raw`\u009b`);
 }
 
 /**

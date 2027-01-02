@@ -38,6 +38,7 @@ import { rememberSecret } from '#kernel/redaction';
 
 import { OPEN_AGENT_VERSION } from '#kernel/version';
 
+import { ESCAPE } from '../fixtures/control-characters';
 import { environmentOf } from '../fixtures/environment';
 import { driveInk } from '../fixtures/ink';
 import { profileWith } from '../fixtures/profile';
@@ -129,12 +130,12 @@ async function installedSprite(
     orchestrationProtocolVersion: 2,
   };
   const execute = vi.fn<GuestExecute>(async (_file, args) => {
-    const isStorage = args?.includes('oa-storage') === true;
+    const isStorage = args.includes('oa-storage');
 
     return {
       stdout: isStorage
         ? (measure ?? '')
-        : ready && args?.includes('/usr/bin/curl')
+        : ready && args.includes('/usr/bin/curl')
           ? `${JSON.stringify(agentEnvironment)}\n200`
           : '[]',
       stderr: '',
@@ -549,12 +550,12 @@ describe('cmd:show', () => {
     );
     const { client, execute } = await installedSprite(directory.path);
     execute.mockImplementation(async (_file, args) => {
-      if (args?.includes('plugin') && args.includes('list')) {
+      if (args.includes('plugin') && args.includes('list')) {
         throw new Error('native SDK probe unavailable');
       }
 
       return {
-        stdout: args?.includes('oa-storage') ? MEASURE : '[]',
+        stdout: args.includes('oa-storage') ? MEASURE : '[]',
         stderr: '',
         exitCode: 0,
       };
@@ -688,7 +689,7 @@ describe('cmd:show', () => {
       [
         { waitFor: 'Workstation action', input: 'Upgrade tools' },
         { waitFor: 'Search: Upgrade tools', input: '\r' },
-        { waitFor: 'Tools to upgrade', input: '\u{1B}' },
+        { waitFor: 'Tools to upgrade', input: ESCAPE },
         { waitFor: 'Workstation action', input: '\r' },
       ],
     );
@@ -880,7 +881,7 @@ describe('cmd:show', () => {
         }),
       [
         { waitFor: 'Select a workstation', input: '\r' },
-        { waitFor: 'Workstation action', input: '\u{1B}' },
+        { waitFor: 'Workstation action', input: ESCAPE },
         { waitFor: 'Select a workstation', input: '\r' },
         { waitFor: 'Workstation action', input: '\r' },
       ],
@@ -907,7 +908,7 @@ describe('cmd:show', () => {
       [
         { waitFor: 'Workstation action', input: 'Configure a section' },
         { waitFor: 'Search: Configure a section', input: '\r' },
-        { waitFor: 'Choose setup section', input: '\u{1B}' },
+        { waitFor: 'Choose setup section', input: ESCAPE },
         { waitFor: 'Workstation action', input: '\r' },
       ],
     );

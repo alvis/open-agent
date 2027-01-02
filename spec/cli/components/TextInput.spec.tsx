@@ -4,6 +4,20 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SecretInput, TextInput } from '#cli/components/TextInput';
 
+import {
+  ARROW_LEFT,
+  ARROW_RIGHT,
+  BACKSPACE,
+  CTRL_A,
+  CTRL_B,
+  CTRL_E,
+  CTRL_F,
+  CTRL_X,
+  DELETE,
+  ESCAPE,
+  FORWARD_DELETE,
+} from '../../fixtures/control-characters';
+
 describe('rc:TextInput', () => {
   it('should ignore control and meta shortcuts while treating pasted line breaks as text separators', () => {
     const onSubmit = vi.fn<(value: string) => void>();
@@ -11,7 +25,12 @@ describe('rc:TextInput', () => {
       <TextInput label="Pasted value" onCancel={vi.fn()} onSubmit={onSubmit} />,
     );
     try {
-      for (const input of ['\u{18}', '\u{1B}q', '\t', 'first\nsecond\rthird']) {
+      for (const input of [
+        CTRL_X,
+        `${ESCAPE}q`,
+        '\t',
+        'first\nsecond\rthird',
+      ]) {
         act(() => view.stdin.write(input));
       }
       act(() => view.stdin.write('\r'));
@@ -67,10 +86,10 @@ describe('rc:TextInput', () => {
         frame: expect.stringContaining('use-the-accepted-value'),
       });
       for (const key of [
-        '\u{1}',
-        '\u{1B}[3~',
-        '\u{1B}[3~',
-        '\u{1B}[3~',
+        CTRL_A,
+        FORWARD_DELETE,
+        FORWARD_DELETE,
+        FORWARD_DELETE,
         'ok',
         '\r',
       ]) {
@@ -94,13 +113,13 @@ describe('rc:TextInput', () => {
       behavior: 'bound arrow movement while inserting at the selected position',
       initial: 'ab',
       keys: [
-        '\u{1B}[D',
-        '\u{1B}[D',
-        '\u{1B}[D',
-        '\u{1B}[C',
+        ARROW_LEFT,
+        ARROW_LEFT,
+        ARROW_LEFT,
+        ARROW_RIGHT,
         'X',
-        '\u{1B}[C',
-        '\u{1B}[C',
+        ARROW_RIGHT,
+        ARROW_RIGHT,
         'Y',
       ],
       expected: 'aXbY',
@@ -109,13 +128,13 @@ describe('rc:TextInput', () => {
       behavior:
         'support beginning, end, backward, and forward editing shortcuts',
       initial: 'ab',
-      keys: ['\u{2}', 'X', '\u{6}', 'Y', '\u{1}', 'S', '\u{5}', 'E'],
+      keys: [CTRL_B, 'X', CTRL_F, 'Y', CTRL_A, 'S', CTRL_E, 'E'],
       expected: 'SaXbYE',
     },
     {
       behavior: 'delete whole graphemes without deleting before the beginning',
       initial: 'a👩‍💻b',
-      keys: ['\u{1B}[D', '\u{7F}', '\u{1B}[3~', '\u{1}', '\u{8}'],
+      keys: [ARROW_LEFT, DELETE, FORWARD_DELETE, CTRL_A, BACKSPACE],
       expected: 'a',
     },
   ])('should $behavior', ({ initial, keys, expected }) => {
@@ -153,12 +172,12 @@ describe('rc:TextInput', () => {
     );
     try {
       expect(view.lastFrame()).toContain('Git name: ac│');
-      act(() => view.stdin.write('\u{1B}[D'));
+      act(() => view.stdin.write(ARROW_LEFT));
       act(() => view.stdin.write('b'));
       expect(view.lastFrame()).toContain('Git name: ab│c');
       act(() => view.stdin.write('\r'));
       expect(onSubmit).toHaveBeenCalledWith('abc');
-      expect(view.lastFrame()).not.toContain('\u{1B}');
+      expect(view.lastFrame()).not.toContain(ESCAPE);
     } finally {
       view.unmount();
     }

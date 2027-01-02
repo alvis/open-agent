@@ -10,6 +10,7 @@ import {
 import { defaults } from '#composition/defaults';
 import { defaultProfile } from '#domain/profile';
 
+import { ESCAPE } from '../../fixtures/control-characters';
 import { driveInk } from '../../fixtures/ink';
 import { dependencies } from '../../mocks/dependencies';
 
@@ -114,7 +115,7 @@ describe('input source resolution', () => {
         { waitFor: 'Search: Edit author', input: '\r' },
         { waitFor: 'Git author name:', input: ' Lovelace' },
         { waitFor: 'Ada Lovelace', input: '\r' },
-        { waitFor: 'Git author email:', input: '\u{1B}' },
+        { waitFor: 'Git author email:', input: ESCAPE },
         { waitFor: 'Git author name:', input: '\r' },
         { waitFor: 'Git author email:', input: '\r' },
         { waitFor: 'Git committer name:', input: '\r' },
@@ -143,7 +144,7 @@ describe('input source resolution', () => {
         ),
       [
         { waitFor: 'GitHub credential: add or skip?', input: '\r' },
-        { waitFor: 'GitHub token:', input: '\u{1B}' },
+        { waitFor: 'GitHub token:', input: ESCAPE },
         { waitFor: 'GitHub credential: add or skip?', input: '\r' },
         { waitFor: 'GitHub token:', input: [replacement, '\r'] },
         { waitFor: 'GitHub credential: add or skip?', input: 'Skip GitHub' },

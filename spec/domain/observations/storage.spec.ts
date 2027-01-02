@@ -5,6 +5,8 @@ import {
   storageWarnings,
 } from '#domain/observations/storage';
 
+import { ESCAPE } from '../../fixtures/control-characters';
+
 import type {
   RecordedStoragePolicy,
   StorageReport,
@@ -213,7 +215,7 @@ describe('fn:parseStorageProbe', () => {
       label: 'an attempt whose detail holds a control character',
       state: JSON.stringify({
         ...STATE,
-        lastAttempt: { ...FAILED, detail: 'refused\u{1B}[2J' },
+        lastAttempt: { ...FAILED, detail: `refused${ESCAPE}[2J` },
       }),
     },
     {

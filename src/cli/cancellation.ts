@@ -1,3 +1,4 @@
+import { ESCAPE } from '#kernel/control-characters';
 import { cancellationReason } from '#kernel/operation';
 
 import { flushOutput } from './streams';
@@ -69,7 +70,7 @@ function forceExit(onForce: () => void): void {
       process.stdin.setRawMode(false);
     }
     if (process.stderr.isTTY) {
-      process.stderr.write('\u{1B}[?25h');
+      process.stderr.write(`${ESCAPE}[?25h`);
     }
     onForce();
   } catch {

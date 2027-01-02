@@ -28,18 +28,6 @@ import type { CommandOptions } from '#application/contracts';
 import type { HarnessPluginActions } from '#application/plugins';
 import type { HarnessPluginFlagValues } from '#cli/flags/harness';
 
-type ParsedValues = CommandOptions & HarnessPluginFlagValues;
-
-type ParserOptions = {
-  [
-    Key in keyof typeof parserFlags & keyof ParsedValues
-  ]: (typeof parserFlags)[Key] extends {
-    optional: true;
-  }
-    ? ParsedValues[Key]
-    : NonNullable<ParsedValues[Key]>;
-};
-
 const parserFlags = {
   ...commonFlags,
   ...consentFlags,
@@ -277,6 +265,17 @@ async function parseFlags(argv: string[]): Promise<{
   diagnostics: string[];
   exitCode: StricliProcess['exitCode'];
 }> {
+  type ParsedValues = CommandOptions & HarnessPluginFlagValues;
+  type ParserOptions = {
+    [
+      Key in keyof typeof parserFlags & keyof ParsedValues
+    ]: (typeof parserFlags)[Key] extends {
+      optional: true;
+    }
+      ? ParsedValues[Key]
+      : NonNullable<ParsedValues[Key]>;
+  };
+
   const actions: HarnessPluginActions[] = [];
   const options: CommandOptions[] = [];
   const diagnostics: string[] = [];
